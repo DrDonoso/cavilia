@@ -1,0 +1,80 @@
+# Developing Cavilia
+
+The backend lives in `src/cavilia`, migrations in `migrations`, and the React client in `frontend`. Use Python 3.13, uv, Node.js 24, FFmpeg (including `ffprobe`) and PostgreSQL 18. Start with a local copy of `.env.example` named `.env` and fill in the two secrets described in the [README](../README.md).
+
+## Local development
+
+Use a dedicated database, with `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` matching the local server. The defaults outside Compose are `127.0.0.1`, `5432`, `cavilia` and `cavilia` for host, port, user and database. The database inside the production Compose stack is deliberately not published to the host.
+
+```sh
+uv sync --locked
+uv run alembic upgrade head
+uv run uvicorn cavilia.main:app --port 7781 --reload --no-access-log
+```
+
+In another terminal:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Vite proxies `/api` and `/health` to the local API. For Google and invitation testing set `PUBLIC_URL` to the browser origin. To use a single origin without Vite, run `npm run build` in `frontend` and open the backend port. The backend serves `frontend/dist` from the repository root.
+
+## Data flow
+
+The browser sends a UUID with each text or binary audio capture. Retrying a request with that UUID returns the original row for that user. Authenticated writes use the session cookie and the `X-Cavilia: 1` header. The API does not enable cross-origin access. Original files are stored under `AUDIO_DIR` (default `data/audio`), never in the static tree.
+
+The worker claims rows with `FOR UPDATE SKIP LOCKED`. It releases the transaction before contacting any provider. An expiring lease and an attempt ID allow recovery after interruption and prevent stale jobs from applying results. Transcription commits independently of classification. Suggestions are validated against current access and visibility before saving. A note without a backlog is a private proposal; marking a note reviewed is per user, not a board transition.
+
+## Checking changes
+
+Use a dedicated disposable database named **`cavilia_test`**. Tests truncate the tables in this database. Set `POSTGRES_DB=cavilia_test` and the matching database connection variables before running:
+
+```sh
+uv run alembic upgrade head
+uv run alembic check
+uv run ruff check src tests scripts migrations
+uv run ruff format --check src tests scripts migrations
+uv run mypy src scripts
+uv run pytest
+uv run python scripts/export_api.py
+```
+
+After model changes create and review a migration with `uv run alembic revision --autogenerate -m "description"`. Regenerate and commit both API artifacts after API changes.
+
+```sh
+cd frontend
+npm run api
+npm run lint
+npm test
+npm run build
+npm run build:demo
+npx playwright install chromium webkit
+npm run test:e2e
+npm run screenshots
+```
+
+The default browser suite uses the static demo. For the real first-run and recording test, serve the production build on `127.0.0.1:7782` with an empty **test-only** database, optional services disabled and no real data. Set `CAVILIA_E2E=1` and run `npm run test:e2e -- --project=local`. This creates a test administrator, backlog and recording using a simulated microphone. Never point it at the review or production installation.
+
+`npm run icons` rasterizes the original `public/cavilia.svg`. `npm run screenshots` starts its own loopback preview of `dist-demo` and updates `docs/screenshots` using only synthetic data.
+
+## What's new and releases
+
+For a user-visible change add `frontend/src/whatsNew/notes/YYYY-MM-DD-short-slug.json`:
+
+```json
+{
+  "type": "improved",
+  "audience": "all",
+  "en": { "title": "Short title", "body": "What changed for the user." },
+  "es": { "title": "Título breve", "body": "Qué ha cambiado para el usuario." }
+}
+```
+
+Types are `new`, `improved` and `fixed`. Audiences are `all` and `admin`. The filename is the stable read identifier. Don't rename published entries. On first use, visible identifiers are recorded silently. Closing the updates dialog unions the displayed identifiers with those already read across devices.
+
+CI runs for pull requests to `main`, on demand and as a reusable workflow. Configure `DOCKER_USERNAME` and `DOCKER_PASSWORD` as repository Actions secrets. Use a Docker Hub access token with push access to `drdonoso/cavilia` for `DOCKER_PASSWORD`. A qualifying push to `main` or manual run on `main` runs CI before publishing `linux/amd64` and `linux/arm64` images. The publishing job is restricted to the upstream repository.
+
+Tags are UTC `YYYYMMDD`, then `.02`, `.03` and so on. The identical tag is embedded in the image and used for the GitHub Release. `scripts/release.py` collects new English entries since the previous tag; GitHub adds generated change notes. Publishing does not update a server or deploy the Cloudflare demo.

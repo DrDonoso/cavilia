@@ -1,0 +1,12 @@
+{
+  "type": "new",
+  "audience": "all",
+  "es": {
+    "title": "Una bandeja para voz y texto",
+    "body": "Graba o escribe una vez. Con la IA configurada, Cavilia separa las ideas y te pide confirmación antes de publicar una nota compartida."
+  },
+  "en": {
+    "title": "One inbox for voice and text",
+    "body": "Record or write once. With AI configured, Cavilia separates your ideas and asks before posting a shared note."
+  }
+}

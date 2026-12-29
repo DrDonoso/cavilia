@@ -1,0 +1,114 @@
+import { createContext, useContext } from 'react'
+import type { Column, Kind, Locale } from './api/client'
+
+export type Translate = (es: string, en: string) => string
+export const LocaleContext = createContext<Locale>('en')
+export const browserLocale = (): Locale => (navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en')
+export const translate =
+  (locale: Locale): Translate =>
+  (es, en) =>
+    locale === 'es' ? es : en
+
+export function useLocale() {
+  const locale = useContext(LocaleContext)
+  return { locale, t: translate(locale) }
+}
+
+export function kindLabels(t: Translate): Record<Kind, string> {
+  return {
+    idea: t('Idea', 'Idea'),
+    task: t('Tarea', 'Task'),
+    improvement: t('Mejora', 'Improvement'),
+    reminder: t('Recordatorio', 'Reminder'),
+    bug: t('Error', 'Bug'),
+  }
+}
+
+export function columnName(column: Column, t: Translate) {
+  if (column.name) return column.name
+  if (column.id === 'todo') return t('Pendiente', 'To do')
+  if (column.id === 'doing') return t('En curso', 'In progress')
+  if (column.id === 'done') return t('Hecho', 'Done')
+  return column.id
+}
+
+export function errorText(t: Translate, code: string) {
+  const messages: Record<string, string> = {
+    login_required: t('Tu sesión ha caducado. Vuelve a entrar.', 'Your session expired. Sign in again.'),
+    invalid_login: t('Revisa el usuario y la contraseña.', 'Check your username and password.'),
+    already_initialized: t(
+      'Ya hay administrador. Recarga para entrar.',
+      'Setup is complete. Reload to sign in.',
+    ),
+    account_exists: t('El usuario o correo ya está en uso.', 'That username or email is in use.'),
+    user_unknown: t(
+      'No existe ese usuario. El administrador puede crear una cuenta.',
+      'Unknown username. Ask an administrator to create an account.',
+    ),
+    already_owner: t('Ya eres el propietario.', 'You already own this backlog.'),
+    forbidden: t('No tienes permiso para esta acción.', 'You don’t have permission to do that.'),
+    not_found: t(
+      'El elemento no existe o ya no tienes acceso.',
+      'This item does not exist or is no longer accessible.',
+    ),
+    invalid_input: t('Revisa los datos introducidos.', 'Check the information you entered.'),
+    invalid_invitation: t(
+      'La invitación no es válida o ha caducado. Solicita otra.',
+      'This invitation is invalid or expired. Request a new one.',
+    ),
+    invitation_exists: t(
+      'Ya hay una invitación. Puedes reenviarla.',
+      'An invitation already exists. You can resend it.',
+    ),
+    confirm_share: t('Confirma que quieres compartir el contenido.', 'Please confirm sharing this content.'),
+    invalid_column: t(
+      'La columna ha cambiado. Actualiza el tablero.',
+      'The column changed. Refresh the board.',
+    ),
+    column_in_use: t(
+      'Elige una columna de destino para las notas.',
+      'Choose a destination for the notes first.',
+    ),
+    mail_failed: t(
+      'No se pudo enviar el correo. Revisa SMTP y reintenta.',
+      'Email failed. Check SMTP and retry.',
+    ),
+    smtp_unavailable: t('SMTP no está configurado.', 'SMTP is not configured.'),
+    google_failed: t('No se pudo verificar tu cuenta de Google.', 'We could not verify your Google account.'),
+    google_unavailable: t('No se puede conectar con Google.', 'Cannot reach Google.'),
+    google_unlinked: t(
+      'Usa una invitación o vincula Google desde tu cuenta local.',
+      'Use an invitation or link Google from your local account.',
+    ),
+    email_mismatch: t('El correo verificado no coincide.', 'The verified email does not match.'),
+    audio_too_large: t('El audio supera el límite permitido.', 'Audio exceeds the upload limit.'),
+    invalid_audio: t(
+      'Selecciona un audio MP3, M4A, WAV, WebM, Ogg o FLAC válido.',
+      'Select a valid MP3, M4A, WAV, WebM, Ogg or FLAC audio file.',
+    ),
+    audio_unavailable: t(
+      'No se puede validar el audio. Revisa FFmpeg.',
+      'Cannot validate audio. Check FFmpeg.',
+    ),
+    microphone: t(
+      'No se pudo grabar. Revisa el permiso del micrófono y HTTPS o sube un archivo.',
+      'Could not record. Check microphone permission and HTTPS, or upload a file.',
+    ),
+    classification_failed: t('No se pudieron separar las ideas.', 'Could not separate these ideas.'),
+    transcription_failed: t('No se pudo transcribir el audio.', 'Could not transcribe this audio.'),
+    processing: t(
+      'Esta captura ya se está procesando o se ha resuelto.',
+      'This capture is already processing or resolved.',
+    ),
+    provider_unavailable: t('El servicio no está configurado.', 'The service is not configured.'),
+    mismatch: t('Las contraseñas no coinciden.', 'Passwords do not match.'),
+    offline: t(
+      'No hay conexión con Cavilia. Comprueba la red y reintenta.',
+      'Unable to reach Cavilia. Check your connection and try again.',
+    ),
+  }
+  return (
+    messages[code] ??
+    t('No se pudo completar la operación. Vuelve a intentarlo.', 'The operation failed. Please try again.')
+  )
+}

@@ -1,0 +1,231 @@
+<div align="center">
+  <img src="frontend/public/cavilia.svg" alt="" width="82">
+  <h1>Cavilia</h1>
+  <p><strong>Catch the idea. Pick up the thread.</strong></p>
+  <p>A self-hosted, private inbox for voice and text, with shared backlogs when you need them.</p>
+
+[![CI](https://github.com/DrDonoso/cavilia/actions/workflows/ci.yml/badge.svg)](https://github.com/DrDonoso/cavilia/actions/workflows/ci.yml)
+[![Publish](https://github.com/DrDonoso/cavilia/actions/workflows/docker-deploy.yml/badge.svg)](https://github.com/DrDonoso/cavilia/actions/workflows/docker-deploy.yml)
+[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-drdonoso%2Fcavilia-2496ed?logo=docker&logoColor=white)](https://hub.docker.com/r/drdonoso/cavilia)
+
+[Install](#install-with-docker-compose) · [Screenshots](#screenshots) · [Static demo](#static-demo) · [Releases](https://github.com/DrDonoso/cavilia/releases)
+</div>
+
+![Private inbox with a voice and text composer and ideas to review](docs/screenshots/inbox.png)
+
+*Screenshots use fictional content from the browser-only demo. Fresh installations start empty.*
+
+## Contents
+
+- [Why Cavilia?](#why-cavilia)
+- [Features](#features) and [screenshots](#screenshots)
+- [Architecture](#architecture)
+- [Install with Docker Compose](#install-with-docker-compose)
+- [Optional services](#optional-services) and [local transcription with Speaches](#local-transcription-with-speaches)
+- [Install on a phone](#install-on-a-phone)
+- [Updates and backups](#updates-and-backups)
+- [Static demo](#static-demo)
+- [Development](#development) and [privacy](#privacy-and-security)
+
+## Why Cavilia?
+
+“Buy batteries for the hallway sensor. Ask the studio about a new cover. Find that article about gardens.”
+
+Capture it once instead of deciding where each thought belongs while you're out. With transcription and classification enabled, Cavilia turns that recording into separate, editable ideas. A clear match can go straight into a private backlog. A suggestion for a shared space stays in your inbox until you confirm exactly what to share. You can also do all of this by hand without an AI provider.
+
+## Features
+
+- **Capture now, review later.** Type, record in the foreground or upload audio. Listen before sending. The server saves the original before starting any processing.
+- **Organize without committing.** Filter by type or tag, search across permitted notes and originals, and archive or restore notes. Reviewing an idea doesn't change its board status.
+- **Work in lists or boards.** Each backlog has a description and customizable columns. Drag a card or choose a status in the editor on touch devices. Right-click a backlog you own in the sidebar, press Shift+F10 on its link or tap **⋯** to rename it and change its color without leaving the current view.
+- **Share deliberately.** Owners manage members and columns. Editors can change notes. Readers can view them. Sharing a backlog includes existing and archived notes, never the private source recording.
+- **Use your own accounts.** Local passwords, optional email invitations and optional Google sign-in. No public registration.
+- **Continue on another device.** Install the web app on iOS or Android. English and Spanish are built in. The language and read release notes follow your account.
+
+## Screenshots
+
+![A board showing the same notes organized into editable status columns](docs/screenshots/board.png)
+
+| Review before sharing | Manage access to a backlog |
+| --- | --- |
+| ![Suggested note with the publication confirmation unchecked](docs/screenshots/review.png) | ![Member roles and sharing by username](docs/screenshots/sharing.png) |
+
+<p align="center">
+  <img src="docs/screenshots/mobile-inbox.png" width="310" alt="Spanish mobile inbox">
+  &nbsp;
+  <img src="docs/screenshots/mobile-review.png" width="310" alt="Reviewing a suggested note on a phone">
+</p>
+
+## Architecture
+
+```mermaid
+flowchart LR
+  browser["Browser / installed PWA"] --> app["Cavilia · FastAPI + React"]
+  app --> db[("PostgreSQL · accounts, notes, jobs")]
+  app --> audio[("Private audio volume")]
+  app -. optional .-> speech["Transcription"]
+  app -. optional .-> model["Classification"]
+  app -. optional .-> auth["SMTP / Google"]
+```
+
+One application image serves the UI and API. PostgreSQL is internal to the Compose network. A worker in the application claims durable jobs in PostgreSQL; no message broker is required. The two AI services are independent, and neither is contacted by default.
+
+## Install with Docker Compose
+
+You need Docker with Compose v2 or newer. The default configuration uses the published `drdonoso/cavilia:latest` image for amd64 or arm64. If no image has been published yet, use [the source build](#build-from-source).
+
+### 1. Get the configuration
+
+In a **new** directory:
+
+```sh
+mkdir cavilia && cd cavilia
+curl -fsSLO https://raw.githubusercontent.com/DrDonoso/cavilia/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/DrDonoso/cavilia/main/.env.example -o .env
+```
+
+If the repository is private, copy both files from an authenticated checkout instead. For Dockge, use `compose.yaml` and `.env` in the same stack directory. No additional Compose file is required for the optional transcription service.
+
+### 2. Set two secrets
+
+Edit `.env`. Set **`POSTGRES_PASSWORD`** and **`SECRET_KEY`** to different, long random values. Run `openssl rand -hex 32` separately for each. Keep these values private. The application requires a secret key of at least 32 characters.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PUBLIC_URL` | `http://localhost:7781` | Exact public origin, including scheme and any nonstandard port, without a path. Used for invitation links, secure cookies and Google. |
+| `CAVILIA_PORT` | `7781` | Published port on the host. Update `PUBLIC_URL` if you change it. |
+| `MAX_AUDIO_MB` | `25` | Maximum bytes per recording or upload, in decimal MB. Align the reverse proxy and provider limits. |
+| `CAVILIA_TAG` | `latest` | Set a specific release tag to pin the image. |
+
+### 3. Start and create the administrator
+
+```sh
+docker compose up -d
+docker compose ps
+```
+
+Open [http://localhost:7781](http://localhost:7781) or your configured origin. **Keep the instance inaccessible to untrusted visitors until you finish setup.** The first person to complete the wizard creates the administrator. Database migrations run at startup. Check `/health` or `docker compose logs app` if the page isn't ready.
+
+The administrator has a private inbox like everyone else, not automatic access to other people's content. Under **Administration**, create local accounts with a username and password. No email address is required. From a backlog, choose **Share**, enter an existing username, and select a role. On first sharing, review the visibility warning. Backlogs that have been shared are no longer automatic filing destinations, even if all members later leave.
+
+### Build from source
+
+From a checkout, create `.env` from `.env.example` and configure it as above. The local override uses Docker Compose's `!reset` tag. On a host with a recent Compose version, npm, PyPI, Docker registry and Hugging Face access:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+```
+
+The local override starts Speaches on CPU and points Cavilia at it instead of using the `TRANSCRIPTION_*` values in `.env`. On first startup, Speaches downloads `Systran/faster-whisper-small` into the `speaches-models` volume. Cavilia waits for Speaches to be ready. Keep both `-f` flags on subsequent Compose commands for this setup.
+
+## Optional services
+
+Configure services **only in the environment**. Leave a complete section empty to disable it. After changes, run `docker compose up -d --force-recreate app`. Administration shows whether each section is configured, not whether a remote provider is reachable.
+
+### Email invitations
+
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` and `SMTP_SECURITY` (`starttls` by default, `tls` for implicit TLS or `plain` for a trusted local relay). Set `SMTP_USERNAME` and `SMTP_PASSWORD` together if the server requires authentication.
+
+Only the administrator can invite a new person. They can grant access to backlogs they own when sending the invitation. Other owners can add the person by username after registration. Links expire after seven days, work once and can be revoked. Resending replaces the previous link. Failed deliveries stay visible for retry. Without SMTP, use **Add user**.
+
+### Google sign-in
+
+In [Google Auth Platform](https://console.cloud.google.com/auth/clients), select your project, configure **Branding** and **Audience** and add test users if the app is in testing. Under **Clients → Create client**, choose **Web application**. Register **`<PUBLIC_URL>/api/auth/google/callback`** as an authorized redirect URI, replacing `<PUBLIC_URL>` with the exact HTTPS origin, without a trailing slash. Save the client ID and client secret as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server's `.env`. Recreate the `app` service. Cavilia only requests `openid` and `email`.
+
+Sign in locally first and choose **Settings → Link Google**, or use an invitation with the same Google-verified email address. An email match alone never grants access to an existing account. Keep a local administrator login available.
+
+### Voice and text processing
+
+Use local or hosted services with OpenAI-compatible endpoints. Include the API prefix (typically `/v1`) in each base URL, **not** the operation path. Addresses must be reachable from the application container; `localhost` inside it means the container itself.
+
+| Service | Required when enabled | Optional | API |
+| --- | --- | --- | --- |
+| Speech to text | `TRANSCRIPTION_BASE_URL`, `TRANSCRIPTION_MODEL` | `TRANSCRIPTION_API_KEY` | `POST /audio/transcriptions` |
+| Idea classification | `CLASSIFICATION_BASE_URL`, `CLASSIFICATION_MODEL` | `CLASSIFICATION_API_KEY` | `POST /chat/completions`, JSON object response |
+
+Supported audio containers include M4A/MP4, WebM, WAV, MP3, Ogg and FLAC. An upload must contain a single audio stream. Individual providers may support fewer formats. With transcription alone, the transcript is ready for manual review. With classification alone, written captures can be organized automatically. After a provider failure, retry the failed stage or organize the capture manually. Deleting the original audio leaves existing notes and transcripts intact.
+
+#### Local transcription with Speaches
+
+[Speaches](https://speaches.ai/usage/speech-to-text/) can transcribe recordings on your server's CPU without a GPU, API key or LLM. The [source build](#build-from-source) starts it automatically. The published-image Compose file includes the same service behind the optional `transcription` profile. Speaches is only available on the Compose network and doesn't publish a host port.
+
+Set these values in your existing `.env`. Leave `CLASSIFICATION_*` empty if you don't want to send transcripts to a classifier.
+
+```dotenv
+COMPOSE_PROFILES=transcription
+TRANSCRIPTION_BASE_URL=http://speaches:8000/v1
+TRANSCRIPTION_MODEL=Systran/faster-whisper-small
+TRANSCRIPTION_API_KEY=
+```
+
+```sh
+docker compose up -d
+docker compose logs -f speaches
+```
+
+On first start, Speaches downloads the multilingual Whisper model from Hugging Face and caches it in the `speaches-models` volume. Wait for `Application startup complete` before sending a recording. Press Ctrl+C to exit the logs.
+
+To switch back, run `docker compose stop speaches`, remove `COMPOSE_PROFILES=transcription` from `.env`, clear `TRANSCRIPTION_*` or set your hosted provider's values, then run `docker compose up -d` again.
+
+## Install on a phone
+
+Expose the application through a trusted **HTTPS** reverse proxy and set `PUBLIC_URL` accordingly. Forward the entire origin, including `/api`, and allow uploads at least as large as `MAX_AUDIO_MB`. Do not expose PostgreSQL.
+
+- **iPhone or iPad:** open in Safari, choose **Share → Add to Home Screen** and open as a web app.
+- **Android:** open in Chrome and choose **Install app** or **Add to Home screen**.
+
+Grant microphone access when recording. If recording isn't available, select a file or type instead. Keep the application in the foreground during recording. The PWA needs a connection: an unsent draft can be retried while the screen stays open, but isn't saved offline.
+
+## Updates and backups
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+The version at the bottom of the sidebar has a **green** dot when up to date, **orange** when a newer release is available, and **gray** while checking or when a comparison isn't possible. For tagged builds, the server checks the latest public GitHub Release without sending user or workspace data. It caches the result for an hour and retries failed checks after five minutes. Local builds and the static demo don't contact GitHub.
+
+Select the version to open **What’s new** and browse changes by month. New accounts start without a pop-up. Returning users see only unread entries, even when skipping releases. **Settings → About** also shows the installed version.
+
+Back up `.env` securely, the `pgdata` database and the `audio` volume together. For example, using a POSIX shell in the Compose directory:
+
+```sh
+docker compose stop app
+docker compose exec -T db pg_dump -U cavilia -d cavilia -Fc > cavilia.dump
+docker compose run --rm -T --no-deps app tar -C /app/data -czf - . > audio.tar.gz
+docker compose start app
+```
+
+To restore, use a **fresh Compose project with empty volumes**, the saved configuration and the same image tag. Wait for `db` to become healthy before restoring. Avoid restoring over a running installation.
+
+```sh
+docker compose up -d --wait db
+docker compose exec -T db pg_restore --exit-on-error --no-owner -U cavilia -d cavilia < cavilia.dump
+docker compose run --rm -T --no-deps app tar -C /app/data -xzf - < audio.tar.gz
+docker compose up -d
+```
+
+## Static demo
+
+The demo uses the same React UI with MSW and in-memory fixtures. It opens a fictional account, simulates classification, transcription and invitations, and resets on reload. It needs **no backend, database or credentials**. Use sample content, not real personal information.
+
+```sh
+cd frontend
+npm ci
+npm run build:demo
+npm run preview:demo
+```
+
+Open [http://127.0.0.1:4187](http://127.0.0.1:4187). Enter several ideas separated by semicolons or newlines. Use a backlog name to try a suggested destination.
+
+For Cloudflare Workers static assets, connect the repository with root `frontend`, build `npm run build:demo` and deploy `npx wrangler@4 deploy`. [`wrangler.jsonc`](frontend/wrangler.jsonc) serves `dist-demo` with SPA fallback. Use a separate origin from the real app. This deployment is independent of the Docker release workflow.
+
+## Development
+
+See [the development guide](docs/development.md) for setup, API generation, screenshots, tests and the release process. The [OpenAPI contract](docs/openapi.json) and the generated TypeScript types are checked together in CI.
+
+## Privacy and security
+
+Originals are private to their author in the app. Anyone with host, database or backup access can still access stored data. Protect the machine, the volumes and your backups. Never commit `.env`, production data or recordings.
+
+If configured, the transcription endpoint receives the recording. The classifier receives text or a transcript, plus names and descriptions of backlogs you own and reusable tags from your private (never-shared) backlogs. Choose providers you trust. SMTP receives invitation email addresses and links; Google is contacted only during the Google flow. The static demo does not use these services.

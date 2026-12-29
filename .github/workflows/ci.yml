@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cavilia
+          POSTGRES_DB: cavilia_test
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cavilia -d cavilia_test"
+          --health-interval 5s --health-timeout 4s --health-retries 12
+    env:
+      POSTGRES_DB: cavilia_test
+      POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.13"
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          uv sync --locked
+          echo "SECRET_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Check code and schema
+        run: |
+          uv run --locked ruff check src tests scripts migrations
+          uv run --locked ruff format --check src tests scripts migrations
+          uv run --locked mypy src scripts
+          uv run --locked alembic upgrade head
+          uv run --locked alembic check
+          uv run --locked python scripts/export_api.py
+          git diff --exit-code -- docs/openapi.json
+      - run: uv run --locked pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run api && git diff --exit-code -- src/api/schema.d.ts
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm run build:demo
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:e2e
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: drdonoso/cavilia:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start an isolated installation
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
+            echo "SECRET_KEY=$(openssl rand -hex 32)"
+            echo "CAVILIA_TAG=ci"
+            echo "CAVILIA_PORT=7782"
+            echo "PUBLIC_URL=http://127.0.0.1:7782"
+          } > .env
+          docker compose --profile transcription config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.local.yml config --quiet
+          docker compose up --wait --wait-timeout 120
+          curl --fail --silent http://127.0.0.1:7782/health
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Exercise first run, audio recording and sign-in
+        working-directory: frontend
+        env:
+          CAVILIA_E2E: "1"
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e -- --project=local
+      - name: Check persisted setup after restart
+        run: |
+          docker compose restart app
+          docker compose up --wait --wait-timeout 90
+          curl -fsS http://127.0.0.1:7782/api/auth/status | jq -e '.initialized == true and .user == null'
+      - if: failure()
+        run: docker compose logs --tail 100 app
+      - if: always()
+        run: if [ -f .env ]; then docker compose down -v; fi

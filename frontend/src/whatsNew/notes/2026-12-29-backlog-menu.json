@@ -1,0 +1,12 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "es": {
+    "title": "Edita tus backlogs desde la barra lateral",
+    "body": "Haz clic derecho sobre uno de tus backlogs o pulsa ⋯ para cambiarle el nombre y el color sin salir de la vista actual."
+  },
+  "en": {
+    "title": "Edit your backlogs in the sidebar",
+    "body": "Right-click a backlog you own or tap ⋯ to rename it and change its color without leaving the current view."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "es": {
+    "title": "La versión, al pie de la barra lateral",
+    "body": "El punto verde indica que estás al día, el naranja que hay una actualización y el gris que no se pudo comparar. Pulsa la versión para consultar las novedades."
+  },
+  "en": {
+    "title": "Version status at the bottom of the sidebar",
+    "body": "Green means you’re up to date, orange means an update is available, and gray means the version couldn’t be compared. Select the version to see what’s new."
+  }
+}

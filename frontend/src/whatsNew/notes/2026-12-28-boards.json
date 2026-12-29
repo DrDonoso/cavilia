@@ -1,0 +1,12 @@
+{
+  "type": "new",
+  "audience": "all",
+  "es": {
+    "title": "De la lista al tablero",
+    "body": "Alterna entre dos vistas del mismo backlog. Personaliza las columnas y comparte el trabajo con lectores y editores."
+  },
+  "en": {
+    "title": "From list to board",
+    "body": "Switch between two views of the same backlog. Customize columns and share your work with readers and editors."
+  }
+}
