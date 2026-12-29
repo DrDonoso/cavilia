@@ -1,0 +1,148 @@
+import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+
+type Anchor = { x: number; y: number } | 'sheet'
+
+export function useContextMenu(enabled = true) {
+  const [anchor, setAnchor] = useState<Anchor | null>(null)
+  const press = useRef<{ x: number; y: number; cancel: () => void } | null>(null)
+  const held = useRef(false)
+  useEffect(() => () => press.current?.cancel(), [enabled])
+
+  function openBelow(element: HTMLElement) {
+    const bounds = element.getBoundingClientRect()
+    setAnchor(matchMedia('(pointer: coarse)').matches ? 'sheet' : { x: bounds.left, y: bounds.bottom + 4 })
+  }
+
+  const trigger: HTMLAttributes<HTMLElement> = enabled
+    ? {
+        'aria-haspopup': 'dialog',
+        'aria-expanded': Boolean(anchor),
+        onContextMenu(event) {
+          event.preventDefault()
+          if (
+            held.current ||
+            press.current ||
+            (event.nativeEvent instanceof PointerEvent && event.nativeEvent.pointerType === 'touch')
+          )
+            return
+          event.currentTarget.focus({ preventScroll: true })
+          if (!event.clientX && !event.clientY) openBelow(event.currentTarget)
+          else setAnchor({ x: event.clientX, y: event.clientY })
+        },
+        onKeyDown(event) {
+          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+            event.preventDefault()
+            openBelow(event.currentTarget)
+          }
+        },
+        onPointerDown(event) {
+          held.current = false
+          if (event.pointerType !== 'touch' || !event.isPrimary) return
+          const target = event.currentTarget
+          const timer = window.setTimeout(() => {
+            cancel()
+            held.current = true
+            target.focus({ preventScroll: true })
+            setAnchor('sheet')
+          }, 500)
+          function cancel() {
+            clearTimeout(timer)
+            window.removeEventListener('pointerdown', cancel, true)
+            window.removeEventListener('scroll', cancel, true)
+            press.current = null
+          }
+          press.current = { x: event.clientX, y: event.clientY, cancel }
+          window.addEventListener('pointerdown', cancel, true)
+          window.addEventListener('scroll', cancel, true)
+        },
+        onPointerMove(event) {
+          const start = press.current
+          if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) start.cancel()
+        },
+        onPointerUp: () => press.current?.cancel(),
+        onPointerCancel: () => press.current?.cancel(),
+        onClickCapture(event) {
+          if (held.current && event.detail) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        },
+      }
+    : {}
+
+  return { trigger, anchor: enabled ? anchor : null, openBelow, close: () => setAnchor(null) }
+}
+
+type PanelProps = {
+  menu: ReturnType<typeof useContextMenu>
+  label: string
+  children: ReactNode
+}
+
+export function ContextPanel(props: PanelProps) {
+  const { anchor } = props.menu
+  return anchor && <OpenPanel {...props} anchor={anchor} />
+}
+
+function OpenPanel({ menu, label, children, anchor }: PanelProps & { anchor: Anchor }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const backdrop = useRef(false)
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    dialog.showModal()
+    dialog.querySelector<HTMLInputElement>('input[name=title]')?.select()
+    if (anchor === 'sheet') return () => dialog.close()
+    const position = () => {
+      dialog.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - dialog.offsetWidth - 8))}px`
+      dialog.style.top = `${Math.max(8, Math.min(anchor.y, innerHeight - dialog.offsetHeight - 8))}px`
+    }
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(dialog)
+    window.addEventListener('resize', position)
+    return () => {
+      window.removeEventListener('resize', position)
+      observer.disconnect()
+      dialog.close()
+    }
+  }, [anchor])
+
+  return createPortal(
+    <dialog
+      ref={ref}
+      className={`context-panel${anchor === 'sheet' ? ' sheet' : ''}`}
+      aria-label={label}
+      onCancel={(event) => {
+        event.stopPropagation()
+        menu.close()
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+      onPointerDown={(event) => {
+        backdrop.current = event.target === event.currentTarget
+      }}
+      onClick={(event) => {
+        if (backdrop.current && event.target === event.currentTarget) menu.close()
+      }}
+    >
+      {children}
+    </dialog>,
+    document.body,
+  )
+}
+
+export function ActionMenu({ menu, label, children }: PanelProps) {
+  return (
+    <ContextPanel menu={menu} label={label}>
+      <div
+        className="context-actions"
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest('button')) menu.close()
+        }}
+      >
+        {children}
+      </div>
+    </ContextPanel>
+  )
+}

@@ -1974,6 +1974,38 @@
         "summary": "Capture Text"
       }
     },
+    "/api/captures/{capture_id}": {
+      "delete": {
+        "operationId": "delete_original_api_captures__capture_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "title": "Capture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Delete Original"
+      }
+    },
     "/api/captures/{capture_id}/audio": {
       "delete": {
         "operationId": "delete_audio_api_captures__capture_id__audio_delete",
@@ -2113,6 +2145,38 @@
           }
         },
         "summary": "Retry"
+      }
+    },
+    "/api/captures/{capture_id}/transcript": {
+      "delete": {
+        "operationId": "delete_transcript_api_captures__capture_id__transcript_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "title": "Capture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Delete Transcript"
       }
     },
     "/api/notes": {

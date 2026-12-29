@@ -25,7 +25,7 @@ const members = new Map<number, Models['Collaborator'][]>([
 const seen = { seen: newsFor(true).map((n) => n.id) }
 let serial = 100
 const ok = () => new HttpResponse(null, { status: 204 })
-const fail = (detail: string) => HttpResponse.json({ detail }, { status: 400 })
+const fail = (detail: string, status = 400) => HttpResponse.json({ detail }, { status })
 
 function createNote(input: Models['NewNote']): Note {
   const { title, content, kind, backlog_id, tags, archived, capture_id, column_id } = input
@@ -52,16 +52,16 @@ function createNote(input: Models['NewNote']): Note {
 }
 
 async function capture(request: Request, isText: boolean, requestId: string) {
-  const t = translate(user.locale)
   const text: Models['TextCapture'] | undefined = isText ? await request.json() : undefined
   const blob = isText ? null : await request.blob()
   const key = text?.request_id || requestId
-  if (sent.has(key)) return HttpResponse.json(sent.get(key))
-  const value = text?.text ?? t('Explorar nuevas ideas para el estudio', 'Explore new ideas for the studio')
+  const previous = sent.get(key)
+  if (previous)
+    return captures.includes(previous) ? HttpResponse.json(previous) : fail('capture_deleted', 410)
   const source: Capture = {
     id: ++serial,
     created_at: new Date().toISOString(),
-    text: isText ? value : null,
+    text: text?.text ?? null,
     state: blob ? 'queued' : 'ready',
     has_audio: Boolean(blob),
     audio_bytes: blob?.size ?? null,
@@ -70,11 +70,20 @@ async function capture(request: Request, isText: boolean, requestId: string) {
   }
   captures.unshift(source)
   sent.set(key, source)
-  if (blob) {
-    audio.set(source.id, blob)
-    void processAudio(source, value)
-  } else {
+  if (blob) audio.set(source.id, blob)
+  return processCapture(source)
+}
+
+function processCapture(source: Capture) {
+  const value = source.text || source.transcript
+  source.error = null
+  if (value) {
     organize(source, value)
+    source.state = 'ready'
+  } else {
+    const t = translate(user.locale)
+    source.state = 'queued'
+    void processAudio(source, t('Explorar nuevas ideas para el estudio', 'Explore new ideas for the studio'))
   }
   return HttpResponse.json(source)
 }
@@ -87,6 +96,7 @@ async function processAudio(source: Capture, value: string) {
   if (!source.has_audio) return
   source.transcript = value
   await delay(2500)
+  if (!source.has_audio) return
   organize(source, value)
   source.state = 'ready'
 }
@@ -113,6 +123,28 @@ function organize(source: Capture, value: string) {
     note.reviewed = false
     if (choice?.shared) note.suggested_backlog_id = choice.id
   }
+}
+
+function deleteContent(source: Capture, part?: string) {
+  if (part && (source.state === 'queued' || source.state === 'processing')) return fail('processing', 409)
+  if (part === 'audio' && !source.has_audio) return fail('not_found', 404)
+  if (part === 'transcript' && !source.transcript) return fail('not_found', 404)
+  if (!part || part === 'audio') {
+    source.has_audio = false
+    source.audio_bytes = null
+    audio.delete(source.id)
+  }
+  if (!part || part === 'transcript') {
+    source.transcript = null
+    source.error = null
+    if (source.state === 'failed') source.state = 'manual'
+  }
+  if (!part) source.text = null
+  if (!source.has_audio && !source.text && !source.transcript) {
+    captures.splice(captures.indexOf(source), 1)
+    for (const note of notes) if (note.capture_id === source.id) note.capture_id = null
+  }
+  return ok()
 }
 
 async function backlogApi(request: Request, id: number, sub: string, target: string) {
@@ -230,23 +262,35 @@ export const worker = setupWorker(
       if (!key) return HttpResponse.json(captures)
       if (key === 'text' || key === 'audio') return capture(request, key === 'text', sub)
       const source = captures.find((c) => c.id === id)
-      if (!source) return fail('not_found')
-      if (sub === 'audio') {
-        if (method === 'DELETE') {
-          source.has_audio = false
-          source.audio_bytes = null
-          if (!source.transcript) source.state = 'ready'
-          audio.delete(id)
-          return ok()
-        }
+      if (!source) return fail('not_found', 404)
+      if (method === 'DELETE' && (!sub || sub === 'audio' || sub === 'transcript'))
+        return deleteContent(source, sub)
+      if (method === 'POST' && (sub === 'dismiss' || sub === 'retry')) {
+        if (source.state !== 'manual' && source.state !== 'failed') return fail('processing', 409)
+        if (sub === 'retry') return processCapture(source)
+        source.state = 'ready'
+        source.error = null
+        return ok()
+      }
+      if (method === 'GET' && sub === 'audio') {
         const blob = audio.get(id)
         if (blob) return new HttpResponse(blob, { headers: { 'Content-Type': blob.type } })
+        return fail('not_found', 404)
       }
     }
     if (area === 'notes') {
       if (method === 'GET') return HttpResponse.json(notes)
-      if (!id && method === 'POST')
-        return HttpResponse.json(createNote((await request.json()) as Models['NewNote']))
+      if (!id && method === 'POST') {
+        const input = (await request.json()) as Models['NewNote']
+        if (input.capture_id != null) {
+          const source = captures.find((c) => c.id === input.capture_id)
+          if (!source) return fail('not_found', 404)
+          if (source.state === 'queued' || source.state === 'processing') return fail('processing', 409)
+          source.state = 'ready'
+          source.error = null
+        }
+        return HttpResponse.json(createNote(input))
+      }
       const note = notes.find((n) => n.id === id)
       if (!note) return fail('not_found')
       if (sub === 'review') {

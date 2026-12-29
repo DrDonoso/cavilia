@@ -37,6 +37,7 @@ Capture it once instead of deciding where each thought belongs while you're out.
 
 - **Capture now, review later.** Type, record in the foreground or upload audio. Check the recording size against the upload limit and listen before sending. The server saves the original first. Inbox and Originals show its size and label each active stage: queued (gray), transcribing (blue) or processing ideas (violet).
 - **Organize without committing.** Filter by type or tag, search across permitted notes and originals, and archive or restore notes. Reviewing an idea doesn't change its board status.
+- **Quick actions.** Right-click, press Shift+F10 or touch and hold a capture, note, board card, or backlog you own. Actions are also available in search results. On mobile they open in a bottom sheet.
 - **Work in lists or boards.** Each backlog has a description and customizable columns. Drag a card or choose a status in the editor on touch devices. Right-click a backlog you own in the sidebar, press Shift+F10 on its link or tap **⋯** to rename it and change its color without leaving the current view.
 - **Share deliberately.** Owners manage members and columns. Editors can change notes. Readers can view them. Sharing a backlog includes existing and archived notes, never the private source recording.
 - **Use your own accounts.** Local passwords, optional email invitations and optional Google sign-in. No public registration.
@@ -143,7 +144,9 @@ Use local or hosted services with OpenAI-compatible endpoints. Include the API p
 | Speech to text | `TRANSCRIPTION_BASE_URL`, `TRANSCRIPTION_MODEL` | `TRANSCRIPTION_API_KEY` | `POST /audio/transcriptions` |
 | Idea classification | `CLASSIFICATION_BASE_URL`, `CLASSIFICATION_MODEL` | `CLASSIFICATION_API_KEY` | `POST /chat/completions`, JSON object response |
 
-Supported audio containers include M4A/MP4, WebM, WAV, MP3, Ogg and FLAC. An upload must contain a single audio stream. Individual providers may support fewer formats. With transcription alone, the transcript is ready for manual review. With classification alone, written captures can be organized automatically. After a provider failure, retry the failed stage or organize the capture manually. Deleting the original audio leaves existing notes and transcripts intact.
+Supported audio containers include M4A/MP4, WebM, WAV, MP3, Ogg and FLAC. An upload must contain a single audio stream. Individual providers may support fewer formats. With transcription alone, the transcript is ready for manual review. With classification alone, written captures can be organized automatically. After a provider failure, retry the failed stage or organize the capture manually.
+
+In **Originals**, expand a capture or use quick actions to delete just the recording, just the transcript, or the entire original (including typed text). Deleting a transcript does not automatically transcribe the recording again. During processing only full deletion is available: pending results are discarded, but requests already sent to a provider cannot be recalled. Deletion is permanent and does **not** remove existing notes or proposals, which may contain copies of the text. Removing a capture from the inbox alone keeps its original.
 
 #### Local transcription with Speaches
 

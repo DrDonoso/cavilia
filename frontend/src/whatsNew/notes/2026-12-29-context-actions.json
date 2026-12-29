@@ -1,0 +1,12 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "es": {
+    "title": "Acciones rápidas y borrado de originales",
+    "body": "Haz clic derecho o mantén pulsada una nota, tarjeta, captura o backlog para ver sus acciones. En Originales puedes borrar el audio, la transcripción o todo el original sin perder tus notas."
+  },
+  "en": {
+    "title": "Quick actions and original deletion",
+    "body": "Right-click or touch and hold a note, card, capture or backlog to see its actions. In Originals, delete the audio, the transcript or the entire original without losing your notes."
+  }
+}

@@ -4,6 +4,7 @@ import {
   AudioLines,
   Clock3,
   FileText,
+  Inbox,
   LoaderCircle,
   Lock,
   Mic,
@@ -15,8 +16,9 @@ import {
   X,
 } from 'lucide-react'
 import { api, clientId, type Capture } from './api/client'
+import { ActionMenu, useContextMenu } from './ContextMenu'
 import { audioSize, useLocale } from './locale'
-import { Alert, useAction } from './ui'
+import { Alert, ConfirmDelete, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
 function release(recorder: MediaRecorder) {
@@ -252,14 +254,10 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
 }
 
 export function OriginalContent({ source }: { source: Capture }) {
-  const { t } = useLocale()
   return (
     <div className="original-content">
       {source.has_audio && <audio controls preload="none" src={`/api/captures/${source.id}/audio`} />}
       {(source.text || source.transcript) && <p>{source.text || source.transcript}</p>}
-      {!source.has_audio && !source.text && !source.transcript && (
-        <p className="muted">{t('Audio eliminado', 'Audio deleted')}</p>
-      )}
     </div>
   )
 }
@@ -283,33 +281,112 @@ function CaptureProgress({ source }: { source: Capture }) {
   )
 }
 
-export function CaptureRow({ source, archive = false }: { source: Capture; archive?: boolean }) {
+type Deletion = 'audio' | 'transcript' | 'original'
+
+export function CaptureRow({
+  source,
+  archive = false,
+  onOpen,
+}: {
+  source: Capture
+  archive?: boolean
+  onOpen?: () => void
+}) {
   const { t, locale } = useLocale()
   const { refresh, openNote, status } = useWorkspace()
+  const menu = useContextMenu()
   const [expanded, expand] = useState(false)
-  const [deleting, confirmDelete] = useState(false)
+  const [deleting, confirmDelete] = useState<Deletion | null>(null)
   const action = useAction()
   const busy = source.state === 'processing' || source.state === 'queued'
+  const pending = source.state === 'manual' || source.state === 'failed'
+  const canSplit = !busy && source.has_audio && Boolean(source.transcript)
   const retry = (source.text || source.transcript ? status.classification : status.transcription) === 'ready'
   const date = new Date(source.created_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const content = source.text || source.transcript
-  function update(operation: 'retry' | 'dismiss' | 'audio') {
+  const title = content?.split('\n')[0] || t('Nota de voz', 'Voice note')
+  const labels = {
+    audio: t('Borrar audio', 'Delete audio'),
+    transcript: t('Borrar transcripción', 'Delete transcript'),
+    original: t('Eliminar original', 'Delete original'),
+  }
+  const warnings = {
+    audio: t(
+      'El audio se eliminará para siempre. Las notas y la transcripción se conservarán.',
+      'Audio will be permanently deleted. Notes and transcript will remain.',
+    ),
+    transcript: t(
+      'La transcripción se eliminará para siempre. El audio y las notas se conservarán.',
+      'The transcript will be permanently deleted. Audio and notes will remain.',
+    ),
+    original: source.text
+      ? t('Se eliminará el texto original para siempre.', 'The original text will be permanently deleted.')
+      : source.has_audio && source.transcript
+        ? t(
+            'Se eliminarán el audio y la transcripción para siempre.',
+            'Audio and transcript will be permanently deleted.',
+          )
+        : source.has_audio
+          ? t('Se eliminará el audio para siempre.', 'The audio will be permanently deleted.')
+          : t('Se eliminará la transcripción para siempre.', 'The transcript will be permanently deleted.'),
+  }
+  function organize() {
+    onOpen?.()
+    openNote({ capture: source })
+  }
+  function update(operation: 'retry' | 'dismiss' | Deletion) {
     void action.run(async () => {
-      await api(`/captures/${source.id}/${operation}`, operation === 'audio' ? 'DELETE' : 'POST')
-      confirmDelete(false)
+      const suffix = operation === 'original' ? '' : `/${operation}`
+      const method = operation === 'retry' || operation === 'dismiss' ? 'POST' : 'DELETE'
+      await api(`/captures/${source.id}${suffix}`, method)
+      confirmDelete(null)
       await refresh()
     })
   }
+  const parts: Deletion[] = canSplit ? ['audio', 'transcript', 'original'] : ['original']
+  const selection = deleting && parts.includes(deleting) ? deleting : null
+  const controls = (
+    <>
+      {pending && retry && (
+        <button className="quiet small" disabled={action.pending} onClick={() => update('retry')}>
+          <RotateCw />
+          {t('Reintentar', 'Retry')}
+        </button>
+      )}
+      {pending && !archive && (
+        <button className="quiet small" onClick={() => update('dismiss')} disabled={action.pending}>
+          <Inbox />
+          {t('Quitar de la bandeja', 'Remove from inbox')}
+        </button>
+      )}
+      {parts.map((part) => (
+        <button
+          key={part}
+          className="quiet small danger"
+          disabled={action.pending}
+          onClick={() => {
+            action.setError(null)
+            confirmDelete(part)
+          }}
+        >
+          <Trash2 />
+          {labels[part]}
+        </button>
+      ))}
+    </>
+  )
   return (
     <article className="capture-row">
       <div className="row">
-        <button className="row-title" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+        <button
+          {...menu.trigger}
+          className="row-title"
+          aria-expanded={expanded}
+          onClick={() => expand(!expanded)}
+        >
           <span className="row-icon">{source.text ? <FileText /> : <AudioLines />}</span>
           <span className="clip">
-            <strong>
-              {content?.split('\n')[0] ||
-                (source.has_audio ? t('Nota de voz', 'Voice note') : t('Audio eliminado', 'Deleted audio'))}
-            </strong>
+            <strong>{title}</strong>
             <small>
               {date}
               {source.has_audio && source.audio_bytes !== null && (
@@ -323,7 +400,7 @@ export function CaptureRow({ source, archive = false }: { source: Capture; archi
         {busy ? (
           <CaptureProgress source={source} />
         ) : (
-          <button className="quiet small" onClick={() => openNote({ capture: source })}>
+          <button className="quiet small" onClick={organize}>
             {archive ? (
               <>
                 <Plus />
@@ -335,52 +412,38 @@ export function CaptureRow({ source, archive = false }: { source: Capture; archi
           </button>
         )}
       </div>
-      <Alert error={action.error || source.error} />
+      <ActionMenu menu={menu} label={t('Acciones del original', 'Original actions')}>
+        {!busy && (
+          <button onClick={organize}>
+            <Plus />
+            {archive ? t('Crear nota', 'Create note') : t('Organizar', 'Organize')}
+          </button>
+        )}
+        {controls}
+      </ActionMenu>
+      <Alert error={selection ? null : action.error || source.error} />
       {(expanded || source.state === 'failed') && (
         <div className="detail-panel">
           <OriginalContent source={source} />
-          <div className="actions wrap">
-            {retry && (source.state === 'failed' || source.state === 'manual') && (
-              <button className="quiet small" disabled={action.pending} onClick={() => update('retry')}>
-                <RotateCw />
-                {t('Reintentar', 'Retry')}
-              </button>
-            )}
-            {!archive && !busy && (
-              <button className="quiet small" onClick={() => update('dismiss')} disabled={action.pending}>
-                {t('Quitar de la bandeja', 'Remove from inbox')}
-              </button>
-            )}
-            {source.has_audio && !deleting && (
-              <button className="quiet small danger right" onClick={() => confirmDelete(true)}>
-                <Trash2 />
-                {t('Borrar audio', 'Delete audio')}
-              </button>
-            )}
-          </div>
-          {deleting && (
-            <div className="confirmation">
-              <p>
-                {t(
-                  'El audio se eliminará para siempre. Las notas y la transcripción se conservarán.',
-                  'Audio will be permanently deleted. Notes and transcript will remain.',
-                )}
-              </p>
-              <div className="actions end">
-                <button className="quiet" onClick={() => confirmDelete(false)}>
-                  {t('Cancelar', 'Cancel')}
-                </button>
-                <button
-                  className="secondary danger"
-                  onClick={() => update('audio')}
-                  disabled={action.pending}
-                >
-                  {t('Borrar audio', 'Delete audio')}
-                </button>
-              </div>
-            </div>
-          )}
+          <div className="actions wrap">{controls}</div>
         </div>
+      )}
+      {selection && (
+        <ConfirmDelete
+          title={labels[selection]}
+          item={`${title} · ${date}`}
+          action={action}
+          onClose={() => confirmDelete(null)}
+          onConfirm={() => update(selection)}
+        >
+          <p>
+            {warnings[selection]}{' '}
+            {selection === 'original' && t('Las notas se conservarán.', 'Notes will remain.')}
+          </p>
+          {busy && (
+            <p>{t('Se descartarán los resultados pendientes.', 'Pending results will be discarded.')}</p>
+          )}
+        </ConfirmDelete>
       )}
     </article>
   )

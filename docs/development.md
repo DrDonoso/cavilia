@@ -30,6 +30,8 @@ Mount the existing audio volume at `AUDIO_DIR` before upgrading to migration `00
 
 The worker claims rows with `FOR UPDATE SKIP LOCKED`. It releases the transaction before contacting any provider. An expiring lease and an attempt ID allow recovery after interruption and prevent stale jobs from applying results. Transcription commits independently of classification. Suggestions are validated against current access and visibility before saving. A note without a backlog is a private proposal; marking a note reviewed is per user, not a board transition.
 
+`DELETE /api/captures/{id}` removes the private original. The `/audio` and `/transcript` suffixes remove just one part and return 409 while work is queued or running. Removing the last part clears the attempt ID, detaches notes and leaves a content-free row reserving the request UUID. Such rows are unavailable to private capture operations; replaying an upload against one returns 410 instead of recreating the original.
+
 ## Checking changes
 
 Use a dedicated disposable database named **`cavilia_test`**. Tests truncate the tables in this database. Set `POSTGRES_DB=cavilia_test` and the matching database connection variables before running:

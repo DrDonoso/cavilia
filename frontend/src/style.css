@@ -700,7 +700,17 @@ nav {
     padding-right: 11px;
   }
 }
-.backlog-menu {
+[aria-haspopup='dialog'] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+@media (pointer: coarse) {
+  [aria-haspopup='dialog'] {
+    -webkit-user-drag: none;
+  }
+}
+.context-panel {
   position: fixed;
   margin: 0;
   width: min(270px, calc(100vw - 16px));
@@ -709,14 +719,49 @@ nav {
   border-radius: 12px;
   box-shadow: 0 6px 24px #2923381a, 0 2px 5px #2923380d;
 }
-.backlog-menu::backdrop {
+.context-panel:not(.sheet)::backdrop {
   background: transparent;
 }
-.backlog-menu .stack {
+.context-panel.sheet {
+  inset: auto 0 0;
+  margin-inline: auto;
+  width: min(100%, 480px);
+  border-radius: 18px 18px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  max-height: 90dvh;
+}
+.context-panel.sheet::before {
+  content: '';
+  display: block;
+  margin: 10px auto 0;
+  width: 38px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--border);
+}
+.context-actions {
+  padding: 6px;
+}
+.context-actions button {
+  width: 100%;
+  justify-content: flex-start;
+  border-radius: 8px;
+  padding: 10px 12px;
+  gap: 10px;
+  font-weight: 500;
+}
+.context-panel.sheet .context-actions button {
+  min-height: 48px;
+  font-size: 16px;
+}
+.context-actions button:hover {
+  background: var(--soft);
+}
+.context-panel .stack {
   gap: 14px;
   padding: 15px;
 }
-.backlog-menu [role='group'] {
+.context-panel [role='group'] {
   gap: 5px;
   justify-content: space-between;
 }
@@ -1404,8 +1449,7 @@ dialog::backdrop {
 .search-results {
   margin-top: 12px;
 }
-.search-results h3,
-.search-results details {
+.search-results h3 {
   margin: 16px 0 0;
 }
 .settings {

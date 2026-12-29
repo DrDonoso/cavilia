@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Check, Ellipsis, Plus, UsersRound, X } from 'lucide-react'
 import { api, clientId, type Backlog, type Column, type Models } from './api/client'
+import { ContextPanel, useContextMenu } from './ContextMenu'
 import { columnName, useLocale } from './locale'
 import { Alert, CheckRow, Dialog, Loading, useAction } from './ui'
 import { useWorkspace } from './workspace'
@@ -11,57 +11,15 @@ import { useWorkspace } from './workspace'
 type Tab = 'details' | 'columns' | 'members'
 const colors = ['iris', 'fern', 'ochre', 'rose', 'blue', 'stone'] as const
 
-export function BacklogLink({ backlog }: { backlog: Backlog }) {
+export function BacklogLink({ backlog, onOpen }: { backlog: Backlog; onOpen?: () => void }) {
   const { t } = useLocale()
   const owner = backlog.role === 'owner'
   const label = t(`Editar ${backlog.title}`, `Edit ${backlog.title}`)
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const ref = useRef<HTMLDialogElement>(null)
-
-  useLayoutEffect(() => {
-    const dialog = ref.current
-    if (!dialog || !menu) return
-    dialog.showModal()
-    const position = () => {
-      dialog.style.left = `${Math.max(8, Math.min(menu.x, innerWidth - dialog.offsetWidth - 8))}px`
-      dialog.style.top = `${Math.max(8, Math.min(menu.y, innerHeight - dialog.offsetHeight - 8))}px`
-    }
-    position()
-    dialog.querySelector<HTMLInputElement>('input[name=title]')?.select()
-    const observer = new ResizeObserver(position)
-    observer.observe(dialog)
-    window.addEventListener('resize', position)
-    return () => {
-      window.removeEventListener('resize', position)
-      observer.disconnect()
-      dialog.close()
-    }
-  }, [menu])
-
-  function openBelow(element: HTMLElement) {
-    const bounds = element.getBoundingClientRect()
-    setMenu({ x: bounds.left, y: bounds.bottom + 4 })
-  }
+  const menu = useContextMenu(owner)
 
   return (
     <div className="backlog-row">
-      <NavLink
-        className="nav-link"
-        to={`/b/${backlog.id}`}
-        onContextMenu={(event) => {
-          if (!owner) return
-          event.preventDefault()
-          event.currentTarget.focus()
-          if (!event.clientX && !event.clientY) openBelow(event.currentTarget)
-          else setMenu({ x: event.clientX, y: event.clientY })
-        }}
-        onKeyDown={(event) => {
-          if (owner && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
-            event.preventDefault()
-            openBelow(event.currentTarget)
-          }
-        }}
-      >
+      <NavLink className="nav-link" to={`/b/${backlog.id}`} onClick={onOpen} {...menu.trigger}>
         <span className={`space-dot ${backlog.color}`} />
         <span className="clip">{backlog.title}</span>
         {backlog.shared && <UsersRound className="right" size={15} aria-label={t('Compartido', 'Shared')} />}
@@ -72,28 +30,15 @@ export function BacklogLink({ backlog }: { backlog: Backlog }) {
           aria-label={label}
           title={t('Cambiar nombre y color', 'Edit name and color')}
           aria-haspopup="dialog"
-          aria-expanded={Boolean(menu)}
-          onClick={(event) => openBelow(event.currentTarget)}
+          aria-expanded={Boolean(menu.anchor)}
+          onClick={(event) => menu.openBelow(event.currentTarget)}
         >
           <Ellipsis />
         </button>
       )}
-      {owner &&
-        menu &&
-        createPortal(
-          <dialog
-            ref={ref}
-            className="backlog-menu"
-            aria-label={label}
-            onCancel={() => setMenu(null)}
-            onClick={(event) => {
-              if (event.target === event.currentTarget) setMenu(null)
-            }}
-          >
-            <Details backlog={backlog} compact close={() => setMenu(null)} />
-          </dialog>,
-          document.body,
-        )}
+      <ContextPanel menu={menu} label={label}>
+        <Details backlog={backlog} compact close={menu.close} />
+      </ContextPanel>
     </div>
   )
 }

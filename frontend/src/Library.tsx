@@ -18,6 +18,7 @@ import {
   ListFilter,
   Lock,
   LogOut,
+  NotebookPen,
   Plus,
   Search,
   Settings2,
@@ -28,9 +29,11 @@ import {
   X,
 } from 'lucide-react'
 import { api, type Backlog, type Kind, type Models, type Note } from './api/client'
+import { BacklogLink } from './Backlogs'
 import { CaptureBox, CaptureRow, OriginalContent } from './Capture'
+import { ActionMenu, useContextMenu } from './ContextMenu'
 import { columnName, kindLabels, useLocale } from './locale'
-import { Alert, CheckRow, Dialog, useAction } from './ui'
+import { Alert, CheckRow, ConfirmDelete, Dialog, useAction } from './ui'
 import { useWorkspace, type EditorTarget } from './workspace'
 
 const kindIcons = { idea: Lightbulb, task: SquareCheck, improvement: ArrowUpRight, bug: Bug, reminder: Bell }
@@ -288,6 +291,101 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
   )
 }
 
+function useNoteActions(close?: () => void) {
+  const { t } = useLocale()
+  const { refresh, notify } = useWorkspace()
+  const action = useAction()
+  async function finish(message: string) {
+    await refresh()
+    notify(message)
+    close?.()
+  }
+  function archive(note: Note) {
+    void action.run(async () => {
+      await api(`/notes/${note.id}`, 'PUT', { ...fields(note), archived: !note.archived })
+      await finish(
+        note.archived ? t('Nota restaurada', 'Note restored') : t('Nota archivada', 'Note archived'),
+      )
+    })
+  }
+  function discard(note: Note) {
+    void action.run(async () => {
+      await api(`/notes/${note.id}`, 'DELETE')
+      await finish(t('Propuesta descartada', 'Proposal discarded'))
+    })
+  }
+  return { action, finish, archive, discard }
+}
+
+function useNoteMenu(note: Note, onOpen?: () => void) {
+  const { t } = useLocale()
+  const { backlogs, openNote, refresh } = useWorkspace()
+  const { action, archive, discard } = useNoteActions()
+  const menu = useContextMenu()
+  const [confirming, confirm] = useState(false)
+  const backlog = backlogs.find((b) => b.id === note.backlog_id)
+  const proposal = !note.backlog_id && note.author
+  function open() {
+    onOpen?.()
+    openNote({ note })
+  }
+  const review =
+    !note.reviewed && note.backlog_id && !note.archived
+      ? () =>
+          action.run(async () => {
+            await api(`/notes/${note.id}/review`, 'POST')
+            await refresh()
+          })
+      : undefined
+  const controls = (
+    <>
+      <ActionMenu menu={menu} label={t('Acciones de la nota', 'Note actions')}>
+        <button onClick={open}>
+          <NotebookPen />
+          {t('Abrir nota', 'Open note')}
+        </button>
+        {review && (
+          <button onClick={review} disabled={action.pending}>
+            <Check />
+            {t('Marcar como revisada', 'Mark reviewed')}
+          </button>
+        )}
+        {backlog && backlog.role !== 'reader' && (
+          <button onClick={() => archive(note)} disabled={action.pending}>
+            {note.archived ? <ArchiveRestore /> : <Archive />}
+            {note.archived ? t('Restaurar', 'Restore') : t('Archivar', 'Archive')}
+          </button>
+        )}
+        {proposal && (
+          <button className="danger" disabled={action.pending} onClick={() => confirm(true)}>
+            <Trash2 />
+            {t('Descartar', 'Discard')}
+          </button>
+        )}
+      </ActionMenu>
+      {proposal && confirming ? (
+        <ConfirmDelete
+          title={t('Descartar propuesta', 'Discard proposal')}
+          item={note.title}
+          action={action}
+          onClose={() => confirm(false)}
+          onConfirm={() => discard(note)}
+        >
+          <p>
+            {t(
+              'Se eliminará la propuesta, no el original.',
+              'Only the proposal will be deleted, not the original.',
+            )}
+          </p>
+        </ConfirmDelete>
+      ) : (
+        <Alert error={action.error} />
+      )}
+    </>
+  )
+  return { trigger: menu.trigger, controls, open, review, pending: action.pending }
+}
+
 function NoteRow({
   note,
   inBacklog = false,
@@ -298,21 +396,15 @@ function NoteRow({
   onOpen?: () => void
 }) {
   const { t, locale } = useLocale()
-  const { backlogs, openNote, refresh } = useWorkspace()
+  const { backlogs } = useWorkspace()
   const space = backlogs.find((b) => b.id === (note.backlog_id ?? note.suggested_backlog_id))
   const column = space?.columns.find((c) => c.id === note.column_id)
   const Icon = kindIcons[note.kind]
-  const action = useAction()
+  const menu = useNoteMenu(note, onOpen)
   return (
     <article className="note-row">
       <div className="row">
-        <button
-          className="row-title"
-          onClick={() => {
-            onOpen?.()
-            openNote({ note })
-          }}
-        >
+        <button className="row-title" {...menu.trigger} onClick={menu.open}>
           <span className={`row-icon ${note.kind}`} title={kindLabels(t)[note.kind]}>
             <Icon />
           </span>
@@ -348,36 +440,66 @@ function NoteRow({
         <time className="row-date" dateTime={note.created_at}>
           {new Date(note.created_at).toLocaleDateString(locale, { month: 'short', day: 'numeric' })}
         </time>
-        {!note.reviewed && note.backlog_id && !note.archived && (
+        {menu.review && (
           <button
             className="icon review"
             title={t('Marcar como revisada', 'Mark reviewed')}
             aria-label={t('Marcar como revisada', 'Mark reviewed')}
-            disabled={action.pending}
-            onClick={() =>
-              action.run(async () => {
-                await api(`/notes/${note.id}/review`, 'POST')
-                await refresh()
-              })
-            }
+            disabled={menu.pending}
+            onClick={menu.review}
           >
             <Check />
           </button>
         )}
         {!note.backlog_id && !note.archived && (
-          <button
-            className="quiet small"
-            onClick={() => {
-              onOpen?.()
-              openNote({ note })
-            }}
-          >
+          <button className="quiet small" onClick={menu.open}>
             {t('Revisar', 'Review')}
           </button>
         )}
       </div>
-      <Alert error={action.error} />
+      {menu.controls}
     </article>
+  )
+}
+
+function NoteCard({
+  note,
+  canEdit,
+  onDrag,
+}: {
+  note: Note
+  canEdit: boolean
+  onDrag: (note: Note | null) => void
+}) {
+  const Icon = kindIcons[note.kind]
+  const menu = useNoteMenu(note)
+  return (
+    <>
+      <button
+        className="card"
+        {...menu.trigger}
+        draggable={canEdit}
+        onDragStart={() => onDrag(note)}
+        onDragEnd={() => onDrag(null)}
+        onClick={menu.open}
+      >
+        <span className="card-title">
+          <Icon size={16} />
+          {note.title}
+        </span>
+        {note.content && <span className="excerpt">{note.content}</span>}
+        {note.tags.length > 0 && (
+          <span className="metadata">
+            {note.tags.map((tag) => (
+              <span className="tag" key={tag}>
+                #{tag}
+              </span>
+            ))}
+          </span>
+        )}
+      </button>
+      {menu.controls}
+    </>
   )
 }
 
@@ -430,37 +552,17 @@ function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
                   </button>
                 )}
               </div>
-              {items.map((note) => {
-                const Icon = kindIcons[note.kind]
-                return (
-                  <button
-                    key={note.id}
-                    className="card"
-                    draggable={canEdit}
-                    onDragStart={() => setDrag(note)}
-                    onDragEnd={() => {
-                      setOver('')
-                      setDrag(null)
-                    }}
-                    onClick={() => openNote({ note })}
-                  >
-                    <span className="card-title">
-                      <Icon size={16} />
-                      {note.title}
-                    </span>
-                    {note.content && <span className="excerpt">{note.content}</span>}
-                    {note.tags.length > 0 && (
-                      <span className="metadata">
-                        {note.tags.map((tag) => (
-                          <span className="tag" key={tag}>
-                            {tag}
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
+              {items.map((note) => (
+                <NoteCard
+                  key={note.id}
+                  note={note}
+                  canEdit={canEdit}
+                  onDrag={(value) => {
+                    if (!value) setOver('')
+                    setDrag(value)
+                  }}
+                />
+              ))}
               {canEdit && (
                 <button className="quiet small" onClick={() => openNote({ backlog, column: column.id })}>
                   <Plus />
@@ -487,8 +589,8 @@ function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
 
 export function NoteEditor({ target, close }: { target: EditorTarget; close: () => void }) {
   const { t } = useLocale()
-  const { backlogs, captures, refresh, notify } = useWorkspace()
-  const action = useAction()
+  const { backlogs, captures } = useWorkspace()
+  const { action, finish, archive, discard: discardNote } = useNoteActions(close)
   const { note } = target
   const source = target.capture ?? captures.find((c) => c.id === note?.capture_id)
   const original = target.capture?.text || target.capture?.transcript || ''
@@ -530,11 +632,6 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
     return () => observer.disconnect()
   }, [sharing])
 
-  async function finish(message: string) {
-    await refresh()
-    notify(message)
-    close()
-  }
   function submit(form: HTMLFormElement) {
     if (!canSave) return
     const data = new FormData(form)
@@ -686,16 +783,7 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
                   type="button"
                   className="quiet small"
                   disabled={action.pending}
-                  onClick={() =>
-                    action.run(async () => {
-                      await api(`/notes/${note.id}`, 'PUT', { ...fields(note), archived: !note.archived })
-                      await finish(
-                        note.archived
-                          ? t('Nota restaurada', 'Note restored')
-                          : t('Nota archivada', 'Note archived'),
-                      )
-                    })
-                  }
+                  onClick={() => archive(note)}
                 >
                   {note.archived ? (
                     <>
@@ -719,10 +807,7 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
                       confirmDiscard(true)
                       return
                     }
-                    void action.run(async () => {
-                      await api(`/notes/${note.id}`, 'DELETE')
-                      await finish(t('Propuesta descartada', 'Proposal discarded'))
-                    })
+                    discardNote(note)
                   }}
                 >
                   <Trash2 />
@@ -747,7 +832,6 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
 
 export function SearchDialog({ close }: { close: () => void }) {
   const { notes, backlogs, captures } = useWorkspace()
-  const navigate = useNavigate()
   const { t } = useLocale()
   const [query, search] = useState('')
   const results = notes.filter((n) => matches(n, query)).slice(0, 20)
@@ -767,17 +851,7 @@ export function SearchDialog({ close }: { close: () => void }) {
       />
       <div className="search-results">
         {spaces.map((b) => (
-          <button
-            className="nav-link"
-            key={b.id}
-            onClick={() => {
-              close()
-              navigate(`/b/${b.id}`)
-            }}
-          >
-            <span className={`space-dot ${b.color}`} />
-            {b.title}
-          </button>
+          <BacklogLink key={b.id} backlog={b} onOpen={close} />
         ))}
         {results.map((n) => (
           <NoteRow key={n.id} note={n} onOpen={close} />
@@ -788,10 +862,7 @@ export function SearchDialog({ close }: { close: () => void }) {
           </h3>
         )}
         {originals.slice(0, 10).map((c) => (
-          <details className="source" key={c.id}>
-            <summary>{(c.text || c.transcript)?.slice(0, 65)}</summary>
-            <OriginalContent source={c} />
-          </details>
+          <CaptureRow key={c.id} source={c} archive={c.state === 'ready'} onOpen={close} />
         ))}
         {!results.length && !spaces.length && !originals.length && (
           <div className="empty">{t('Sin resultados', 'No results')}</div>
