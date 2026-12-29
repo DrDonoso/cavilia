@@ -103,6 +103,10 @@ export function errorText(t: Translate, code: string) {
     ),
     classification_failed: t('No se pudieron separar las ideas.', 'Could not separate these ideas.'),
     transcription_failed: t('No se pudo transcribir el audio.', 'Could not transcribe this audio.'),
+    capture_deleted: t(
+      'Este original ya se eliminó. Envía una captura nueva para guardarlo otra vez.',
+      'This original was deleted. Send a new capture to save it again.',
+    ),
     processing: t(
       'Esta captura ya se está procesando o se ha resuelto.',
       'This capture is already processing or resolved.',

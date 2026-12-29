@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Globe2, LoaderCircle, X } from 'lucide-react'
 import { ApiError, type Locale } from './api/client'
@@ -85,7 +85,7 @@ export function Dialog({
 }) {
   const { t } = useLocale()
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
     dialog
@@ -100,11 +100,13 @@ export function Dialog({
       className={wide ? 'wide' : ''}
       onCancel={(e) => {
         e.preventDefault()
+        e.stopPropagation()
         onClose()
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault()
+          event.stopPropagation()
           onClose()
         }
       }}
@@ -118,6 +120,41 @@ export function Dialog({
       <div className="dialog-body">{children}</div>
     </dialog>,
     document.body,
+  )
+}
+
+export function ConfirmDelete({
+  title,
+  item,
+  children,
+  action,
+  onClose,
+  onConfirm,
+}: {
+  title: string
+  item: string
+  children: ReactNode
+  action: ReturnType<typeof useAction>
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const { t } = useLocale()
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <div className="stack">
+        <strong className="clip">{item}</strong>
+        {children}
+        <Alert error={action.error} />
+        <div className="actions end wrap">
+          <button className="quiet" onClick={onClose}>
+            {t('Cancelar', 'Cancel')}
+          </button>
+          <button className="secondary danger" onClick={onConfirm} disabled={action.pending}>
+            {title}
+          </button>
+        </div>
+      </div>
+    </Dialog>
   )
 }
 

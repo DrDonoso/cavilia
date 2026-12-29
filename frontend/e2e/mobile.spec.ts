@@ -2,6 +2,48 @@ import { expect, test } from '@playwright/test'
 
 test.use({ locale: 'es-ES' })
 
+test('mantener pulsado abre el panel sin activar la fila y mover el dedo lo cancela', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/originals')
+  const row = page.locator('.capture-row .row-title').first()
+  await expect(row).toBeVisible()
+  const touch = { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 40, clientY: 180 }
+  await page.clock.install()
+  await row.dispatchEvent('pointerdown', touch)
+  await row.dispatchEvent('pointermove', { ...touch, clientY: 110 })
+  await page.clock.fastForward(800)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await row.dispatchEvent('pointerup', touch)
+
+  const menu = page.getByRole('dialog', { name: 'Acciones del original' })
+  if (browserName === 'chromium') {
+    const session = await page.context().newCDPSession(page)
+    const point = await row.evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      return { x: rect.left + 30, y: rect.top + 20 }
+    })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    await expect(menu).toBeVisible()
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } else {
+    await row.dispatchEvent('pointerdown', touch)
+    await expect(menu).toBeVisible()
+    await row.dispatchEvent('pointerup', touch)
+    await row.dispatchEvent('click', { detail: 1 })
+  }
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  expect(await menu.evaluate((el) => Math.abs(el.getBoundingClientRect().bottom - innerHeight))).toBeLessThan(
+    2,
+  )
+  await menu.getByRole('button', { name: 'Eliminar original' }).tap()
+  await page.getByRole('button', { name: 'Cancelar' }).tap()
+  await expect(row).toHaveAttribute('aria-expanded', 'false')
+  await row.tap()
+  await expect(row).toHaveAttribute('aria-expanded', 'true')
+})
+
 test('en móvil solo se muestra Buscar en la barra superior', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('banner').getByRole('button', { name: 'Buscar' })).toBeVisible()

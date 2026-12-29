@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import Select, and_, delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -88,10 +88,22 @@ def as_view(note: Note, user_id: int, reviewed: bool = False) -> NoteView:
     )
 
 
+def private_captures(user_id: int) -> Select[Capture]:
+    # Empty rows only reserve request IDs against delayed upload retries.
+    return select(Capture).where(
+        Capture.owner_id == user_id,
+        or_(
+            Capture.text.is_not(None),
+            Capture.transcript.is_not(None),
+            Capture.audio_file.is_not(None),
+        ),
+    )
+
+
 async def private_capture(
     db: AsyncSession, user_id: int, capture_id: int, *, lock: bool = False
 ) -> Capture:
-    query = select(Capture).where(Capture.id == capture_id, Capture.owner_id == user_id)
+    query = private_captures(user_id).where(Capture.id == capture_id)
     capture = await db.scalar(query.with_for_update() if lock else query)
     if not capture:
         raise HTTPException(404, "not_found")

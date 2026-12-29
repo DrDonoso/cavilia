@@ -3,22 +3,22 @@ import logging
 import subprocess
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import anyio
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
 
 from cavilia.accounts import Current
 from cavilia.config import settings
 from cavilia.db import DB
-from cavilia.models import Capture, CaptureState
-from cavilia.notes import private_capture
+from cavilia.models import Capture, CaptureState, Note
+from cavilia.notes import private_capture, private_captures
 
 router = APIRouter(prefix="/captures")
 logger = logging.getLogger(__name__)
@@ -83,20 +83,18 @@ async def save(
         .returning(Capture)
     )
     if inserted is None:
-        inserted = (
-            await db.scalars(
-                select(Capture).where(Capture.owner_id == user_id, Capture.request_id == request_id)
-            )
-        ).one()
+        inserted = await db.scalar(
+            private_captures(user_id).where(Capture.request_id == request_id)
+        )
+        if inserted is None:
+            raise HTTPException(410, "capture_deleted")
     await db.commit()
     return inserted
 
 
 @router.get("")
 async def list_captures(db: DB, user: Current) -> list[CaptureView]:
-    sources = await db.scalars(
-        select(Capture).where(Capture.owner_id == user.id).order_by(Capture.id.desc())
-    )
+    sources = await db.scalars(private_captures(user.id).order_by(Capture.id.desc()))
     return [view(source) for source in sources]
 
 
@@ -201,19 +199,53 @@ async def play(capture_id: int, db: DB, user: Current) -> FileResponse:
     return FileResponse(path, media_type=source.audio_type)
 
 
-@router.delete("/{capture_id}/audio", status_code=204)
-async def delete_audio(capture_id: int, db: DB, user: Current) -> None:
-    source = await private_capture(db, user.id, capture_id, lock=True)
-    if not source.audio_file:
+async def remove_content(
+    db: DB, user_id: int, capture_id: int, part: Literal["audio", "transcript", "original"]
+) -> None:
+    source = await private_capture(db, user_id, capture_id, lock=True)
+    if part != "original" and source.state in ("queued", "processing"):
+        raise HTTPException(409, "processing")
+    if part == "audio" and not source.audio_file:
         raise HTTPException(404, "not_found")
-    (settings.audio_dir / source.audio_file).unlink(missing_ok=True)
-    source.audio_file = None
-    source.audio_type = None
-    source.audio_bytes = None
-    if not source.transcript:
+    if part == "transcript" and not source.transcript:
+        raise HTTPException(404, "not_found")
+    if part in ("audio", "original"):
+        if source.audio_file:
+            (settings.audio_dir / source.audio_file).unlink(missing_ok=True)
+        source.audio_file = None
+        source.audio_type = None
+        source.audio_bytes = None
+    if part in ("transcript", "original"):
+        source.transcript = None
+        if source.state == "failed":
+            source.error = None
+            source.state = "manual"
+    if part == "original":
+        source.text = None
+    if not (source.text or source.transcript or source.audio_file):
         source.state = "ready"
         source.job_key = source.lease_until = source.error = None
+        await db.execute(
+            update(Note)
+            .where(Note.capture_id == source.id)
+            .values(capture_id=None, updated_at=Note.updated_at)
+        )
     await db.commit()
+
+
+@router.delete("/{capture_id}/audio", status_code=204)
+async def delete_audio(capture_id: int, db: DB, user: Current) -> None:
+    await remove_content(db, user.id, capture_id, "audio")
+
+
+@router.delete("/{capture_id}/transcript", status_code=204)
+async def delete_transcript(capture_id: int, db: DB, user: Current) -> None:
+    await remove_content(db, user.id, capture_id, "transcript")
+
+
+@router.delete("/{capture_id}", status_code=204)
+async def delete_original(capture_id: int, db: DB, user: Current) -> None:
+    await remove_content(db, user.id, capture_id, "original")
 
 
 @router.post("/{capture_id}/retry")

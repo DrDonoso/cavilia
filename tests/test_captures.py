@@ -56,8 +56,121 @@ async def test_private_audio_size_and_idempotency(
     assert (await admin.delete(url)).status_code == 204
     assert not stored_files(tmp_path)
     assert (await admin.get(url)).status_code == 404
-    deleted = (await admin.get("/api/captures")).json()[0]
-    assert not deleted["has_audio"] and deleted["audio_bytes"] is None
+    assert (await admin.get("/api/captures")).json() == []
+    async with sessions() as db:
+        deleted = await db.get(Capture, capture["id"])
+        assert deleted and deleted.audio_file is None and deleted.audio_bytes is None
+    assert (await admin.post(path, content=data)).status_code == 410
+    assert not stored_files(tmp_path)
+
+
+@pytest.mark.parametrize("first", ["audio", "transcript"])
+async def test_delete_parts_privately_until_original_is_empty(
+    admin: AsyncClient,
+    member: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    first: str,
+) -> None:
+    provider(monkeypatch, "transcription")
+    monkeypatch.setattr(processing, "transcribe", AsyncMock(return_value="Private transcript"))
+    voice = recording()
+    capture = (await admin.post(f"/api/captures/audio/{uuid4()}", content=voice)).json()
+    url = f"/api/captures/{capture['id']}"
+    assert await process_one()
+    assert (await member.delete(url)).status_code == 404
+    assert (await member.delete(f"{url}/transcript")).status_code == 404
+    assert (await admin.delete(f"{url}/{first}")).status_code == 204
+    assert (await admin.delete(f"{url}/{first}")).status_code == 404
+    remaining = (await admin.get("/api/captures")).json()[0]
+    assert remaining["state"] == "manual"
+    if first == "transcript":
+        assert remaining["transcript"] is None
+        assert remaining["audio_bytes"] == len(voice)
+        assert (await admin.get(f"{url}/audio")).content == voice
+        assert not await process_one()
+        last = "audio"
+    else:
+        assert remaining["transcript"] == "Private transcript" and not remaining["has_audio"]
+        assert remaining["audio_bytes"] is None
+        assert not stored_files(tmp_path)
+        last = "transcript"
+    assert (await admin.delete(f"{url}/{last}")).status_code == 204
+    assert (await admin.get("/api/captures")).json() == []
+    assert not stored_files(tmp_path)
+
+
+async def test_delete_text_prevents_replay_and_reuse(admin: AsyncClient) -> None:
+    data = {"request_id": str(uuid4()), "text": "Keep this private"}
+    capture = (await admin.post("/api/captures/text", json=data)).json()
+    url = f"/api/captures/{capture['id']}"
+    assert (await admin.delete(url)).status_code == 204
+    assert (await admin.post("/api/captures/text", json=data)).status_code == 410
+    assert (await admin.get("/api/captures")).json() == []
+    assert (await admin.post(f"{url}/retry")).status_code == 404
+    note = {
+        "title": "Late note",
+        "kind": "idea",
+        "content": "",
+        "tags": [],
+        "capture_id": capture["id"],
+        "backlog_id": None,
+    }
+    assert (await admin.post("/api/notes", json=note)).status_code == 404
+    async with sessions() as db:
+        deleted = await db.get(Capture, capture["id"])
+        assert deleted and deleted.text is None
+
+
+async def test_removing_failed_transcript_only_retranscribes_on_explicit_retry(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider(monkeypatch, "transcription")
+    provider(monkeypatch, "classification")
+    transcribe = AsyncMock(side_effect=["First", "Second"])
+    monkeypatch.setattr(processing, "transcribe", transcribe)
+    monkeypatch.setattr(processing, "classify", AsyncMock(side_effect=ValueError()))
+    capture = (await admin.post(f"/api/captures/audio/{uuid4()}", content=recording())).json()
+    url = f"/api/captures/{capture['id']}"
+    assert await process_one()
+    assert await process_one()
+    assert (await admin.delete(f"{url}/transcript")).status_code == 204
+    source = (await admin.get("/api/captures")).json()[0]
+    assert source["state"] == "manual" and source["error"] is None
+    assert not await process_one()
+    assert (await admin.post(f"{url}/retry")).status_code == 200
+    assert await process_one()
+    assert (await admin.get("/api/captures")).json()[0]["transcript"] == "Second"
+
+
+async def test_delete_while_processing_discards_late_results(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    provider(monkeypatch, "transcription")
+    provider(monkeypatch, "classification")
+    upload = (await admin.post(f"/api/captures/audio/{uuid4()}", content=recording())).json()
+    url = f"/api/captures/{upload['id']}"
+    assert (await admin.delete(f"{url}/audio")).status_code == 409
+    monkeypatch.setattr(processing, "transcribe", AsyncMock(return_value="A voice note"))
+    assert await process_one()
+
+    async def classify(text: str, choices: list[processing.Choice]) -> list[Candidate]:
+        assert (await admin.delete(f"{url}/transcript")).status_code == 409
+        assert (await admin.delete(url)).status_code == 204
+        return [
+            Candidate(
+                backlog_id=None, confident=False, title=text, content="", kind="idea", tags=[]
+            )
+        ]
+
+    monkeypatch.setattr(processing, "classify", classify)
+    assert await process_one()
+    assert not stored_files(tmp_path)
+    assert (await admin.get("/api/notes")).json() == []
+    assert (await admin.get("/api/captures")).json() == []
+    queued = (await admin.post(f"/api/captures/audio/{uuid4()}", content=recording())).json()
+    assert (await admin.delete(f"/api/captures/{queued['id']}")).status_code == 204
+    assert not await process_one()
 
 
 async def test_mixed_capture_requires_explicit_share_and_keeps_original_private(
@@ -110,7 +223,11 @@ async def test_mixed_capture_requires_explicit_share_and_keeps_original_private(
     assert len(shared) == 1 and shared[0]["capture_id"] is None
     assert (await member.get(f"/api/captures/{cid}/audio")).status_code == 404
     await admin.delete(f"/api/captures/{cid}/audio")
-    assert len((await admin.get("/api/notes")).json()) == 4
+    before = (await admin.get("/api/notes")).json()
+    assert len(before) == 4 and all(n["capture_id"] == cid for n in before)
+    assert (await admin.delete(f"/api/captures/{cid}")).status_code == 204
+    assert (await admin.get("/api/notes")).json() == [{**n, "capture_id": None} for n in before]
+    assert (await member.get("/api/notes")).json() == shared
     transcribe.assert_awaited_once()
 
 
