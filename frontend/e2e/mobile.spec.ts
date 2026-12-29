@@ -55,3 +55,20 @@ test('el selector de archivos sigue disponible si no hay grabadora', async ({ pa
   await expect(page.getByRole('button', { name: 'Subir audio' })).toBeEnabled()
   await expect(page.getByRole('textbox', { name: 'Escribir una idea' })).toBeEditable()
 })
+
+test('el tamaño y la fase de audio caben en la fila de una pantalla estrecha', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'estudio.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.alloc(1_250_000),
+  })
+  await expect(page.getByText('1,25 MB de 25 MB')).toBeVisible()
+  await page.getByRole('button', { name: 'Enviar captura' }).click()
+  const row = page.locator('.capture-row')
+  await expect(row.getByText('En cola')).toBeVisible()
+  await expect(row.getByText('Transcribiendo…')).toBeInViewport({ ratio: 1 })
+  await expect(row.getByText(/1,25 MB/)).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await expect(row.getByText('Procesando…')).toBeVisible()
+})

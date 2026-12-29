@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
   AudioLines,
+  Clock3,
   FileText,
   LoaderCircle,
   Lock,
@@ -14,7 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, clientId, type Capture } from './api/client'
-import { useLocale } from './locale'
+import { audioSize, useLocale } from './locale'
 import { Alert, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
@@ -24,19 +25,21 @@ function release(recorder: MediaRecorder) {
 
 export function CaptureBox({ onSave }: { onSave?: () => void }) {
   const { status, notify, refresh } = useWorkspace()
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const action = useAction()
   const [text, setText] = useState('')
   const [file, setFile] = useState<Blob | null>(null)
   const [preview, setPreview] = useState('')
-  const [recording, setRecording] = useState(false)
+  const [recordedBytes, setRecordedBytes] = useState<number | null>(null)
+  const recording = recordedBytes !== null
   const [waiting, setWaiting] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const requestId = useRef('')
   const input = useRef<HTMLInputElement>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const mounted = useRef(true)
-  const limit = `${status.max_audio_bytes / 1_000_000} MB`
+  const bytes = file?.size ?? recordedBytes
+  const limit = audioSize(status.max_audio_bytes, locale)
 
   useEffect(() => {
     mounted.current = true
@@ -94,26 +97,28 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
       let size = 0
       let failed = false
       active.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data)
+        if (failed || !mounted.current || !event.data.size) return
+        chunks.push(event.data)
         size += event.data.size
+        setRecordedBytes(size)
         if (size >= status.max_audio_bytes && active.state === 'recording') active.stop()
       }
       active.onerror = () => {
         failed = true
         action.setError('microphone')
-        setRecording(false)
+        setRecordedBytes(null)
         release(active)
       }
       active.onstop = () => {
         release(active)
         recorder.current = null
         if (!mounted.current) return
-        setRecording(false)
+        setRecordedBytes(null)
         if (!failed) selectAudio(new Blob(chunks, { type: chunks[0]?.type || active.mimeType }))
       }
       active.start(1000)
       setElapsed(0)
-      setRecording(true)
+      setRecordedBytes(0)
     } catch (error) {
       console.error('Microphone', error)
       stream?.getTracks().forEach((track) => track.stop())
@@ -215,7 +220,9 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
           </>
         )}
         <div className="capture-info right">
-          {file || recording || action.error === 'audio_too_large' ? (
+          {bytes !== null ? (
+            `${audioSize(bytes, locale)} ${t('de', 'of')} ${limit}`
+          ) : action.error === 'audio_too_large' ? (
             limit
           ) : (
             <>
@@ -257,6 +264,25 @@ export function OriginalContent({ source }: { source: Capture }) {
   )
 }
 
+function CaptureProgress({ source }: { source: Capture }) {
+  const { t } = useLocale()
+  if (source.text) return <LoaderCircle className="spin muted" size={18} />
+  if (source.state === 'queued') {
+    return (
+      <span className="tag" role="status">
+        <Clock3 size={14} />
+        {t('En cola', 'Queued')}
+      </span>
+    )
+  }
+  return (
+    <span className={`tag ${source.transcript ? 'accent' : 'transcribing'}`} role="status">
+      <LoaderCircle className="spin" size={14} />
+      {source.transcript ? t('Procesando…', 'Processing…') : t('Transcribiendo…', 'Transcribing…')}
+    </span>
+  )
+}
+
 export function CaptureRow({ source, archive = false }: { source: Capture; archive?: boolean }) {
   const { t, locale } = useLocale()
   const { refresh, openNote, status } = useWorkspace()
@@ -286,13 +312,16 @@ export function CaptureRow({ source, archive = false }: { source: Capture; archi
             </strong>
             <small>
               {date}
-              {busy && ` · ${t('Procesando…', 'Processing…')}`}
+              {source.has_audio && source.audio_bytes !== null && (
+                <span className="audio-size"> · {audioSize(source.audio_bytes, locale)}</span>
+              )}
+              {busy && source.text && ` · ${t('Procesando…', 'Processing…')}`}
               {!archive && !busy && ` · ${t('Sin organizar', 'Unsorted')}`}
             </small>
           </span>
         </button>
         {busy ? (
-          <LoaderCircle className="spin muted" size={18} />
+          <CaptureProgress source={source} />
         ) : (
           <button className="quiet small" onClick={() => openNote({ capture: source })}>
             {archive ? (

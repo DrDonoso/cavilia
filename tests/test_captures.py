@@ -44,7 +44,9 @@ async def test_private_audio_size_and_idempotency(
     assert (await admin.post(path, content=b"not audio")).status_code == 415
     capture = (await admin.post(path, content=data)).json()
     assert capture["state"] == "manual"
-    assert (await admin.post(path, content=data)).json() == capture
+    assert capture["audio_bytes"] == len(data)
+    assert (await admin.post(path, content=recording())).json() == capture
+    assert (await admin.get("/api/captures")).json() == [capture]
     assert len(stored_files(tmp_path)) == 1
     url = f"/api/captures/{capture['id']}/audio"
     assert (await admin.get(url)).content == data
@@ -54,6 +56,8 @@ async def test_private_audio_size_and_idempotency(
     assert (await admin.delete(url)).status_code == 204
     assert not stored_files(tmp_path)
     assert (await admin.get(url)).status_code == 404
+    deleted = (await admin.get("/api/captures")).json()[0]
+    assert not deleted["has_audio"] and deleted["audio_bytes"] is None
 
 
 async def test_mixed_capture_requires_explicit_share_and_keeps_original_private(
@@ -116,6 +120,7 @@ async def test_failed_and_interrupted_jobs_resume_without_duplicate_notes(
     provider(monkeypatch, "classification")
     body = {"request_id": str(uuid4()), "text": "One thing"}
     capture = (await admin.post("/api/captures/text", json=body)).json()
+    assert capture["audio_bytes"] is None
     assert (await admin.post("/api/captures/text", json=body)).json() == capture
     assert await processing.claim()
     assert not await process_one()
@@ -186,11 +191,16 @@ async def test_compatible_providers_keep_transcript_when_classification_needs_re
     )
     capture = (await admin.post(f"/api/captures/audio/{uuid4()}", content=data)).json()
     assert await process_one()
+    transcribed = (await admin.get("/api/captures")).json()[0]
+    assert transcribed["state"] == "queued" and transcribed["transcript"] == "Buy bulbs"
+    assert transcribed["audio_bytes"] == len(data)
     assert await process_one()
     failed = (await admin.get("/api/captures")).json()[0]
     assert failed["transcript"] == "Buy bulbs" and failed["state"] == "failed"
     assert (await admin.get("/api/notes")).json() == []
-    assert (await admin.post(f"/api/captures/{capture['id']}/retry")).status_code == 200
+    retry = await admin.post(f"/api/captures/{capture['id']}/retry")
+    assert retry.status_code == 200
+    assert retry.json()["audio_bytes"] == len(data) and retry.json()["transcript"] == "Buy bulbs"
     assert await process_one()
     note = (await admin.get("/api/notes")).json()[0]
     assert note["backlog_id"] == space["id"] and note["tags"] == ["light"]

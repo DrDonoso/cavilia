@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Literal, TypedDict
 from uuid import UUID
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 Locale = Literal["en", "es"]
@@ -102,6 +102,7 @@ class Capture(Base):
     text: Mapped[str | None]
     audio_file: Mapped[str | None]
     audio_type: Mapped[str | None]
+    audio_bytes: Mapped[int | None] = mapped_column(BigInteger)
     transcript: Mapped[str | None]
     state: Mapped[CaptureState] = mapped_column(String)
     error: Mapped[str | None]

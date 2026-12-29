@@ -935,6 +935,7 @@ h1 + .subtitle {
   color: var(--muted);
   gap: 5px;
   padding-right: 7px;
+  font-variant-numeric: tabular-nums;
 }
 .send {
   padding: 0;
@@ -1067,6 +1068,12 @@ audio {
 .row-title small {
   margin-top: 3px;
 }
+.capture-row .row-title small {
+  white-space: normal;
+}
+.audio-size {
+  white-space: nowrap;
+}
 .row-date {
   font-size: 12px;
   white-space: nowrap;
@@ -1132,6 +1139,10 @@ audio {
 .tag.accent {
   background: var(--lavender);
   color: var(--accent);
+}
+.tag.transcribing {
+  background: #eaf1ff;
+  color: #245c9e;
 }
 .tag.ready {
   background: #eaf6ef;

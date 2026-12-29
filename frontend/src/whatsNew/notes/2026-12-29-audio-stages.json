@@ -1,0 +1,12 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "es": {
+    "title": "Tamaño y estado de tus audios",
+    "body": "Comprueba cuánto ocupa el audio mientras grabas y antes de enviarlo. En la bandeja y en Originales verás el tamaño y si está en cola, en transcripción o en procesamiento."
+  },
+  "en": {
+    "title": "Audio size and progress",
+    "body": "Check the audio size while recording and before sending. Inbox and Originals show the file size and whether your audio is queued, being transcribed or being processed."
+  }
+}
