@@ -26,6 +26,8 @@ Vite proxies `/api` and `/health` to the local API. For Google and invitation te
 
 The browser sends a UUID with each text or binary audio capture. Retrying a request with that UUID returns the original row for that user. Authenticated writes use the session cookie and the `X-Cavilia: 1` header. The API does not enable cross-origin access. Original files are stored under `AUDIO_DIR` (default `data/audio`), never in the static tree.
 
+Mount the existing audio volume at `AUDIO_DIR` before upgrading to migration `0002`. It reads file metadata once to fill `audio_bytes` for existing originals. Unavailable files produce a warning and keep a null size. New uploads store the byte count from the request stream, and deleting the original clears it. Listing captures never needs to read the files.
+
 The worker claims rows with `FOR UPDATE SKIP LOCKED`. It releases the transaction before contacting any provider. An expiring lease and an attempt ID allow recovery after interruption and prevent stale jobs from applying results. Transcription commits independently of classification. Suggestions are validated against current access and visibility before saving. A note without a backlog is a private proposal; marking a note reviewed is per user, not a board transition.
 
 ## Checking changes

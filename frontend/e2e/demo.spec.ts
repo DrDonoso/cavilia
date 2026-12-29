@@ -1,5 +1,37 @@
 import { expect, test } from '@playwright/test'
 
+test('audio shows its size and each processing stage before creating a single note', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'studio.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.alloc(123_450),
+  })
+  await expect(page.getByText('123.45 KB of 25 MB')).toBeVisible()
+  await page.getByRole('button', { name: 'Send capture' }).click()
+  const audio = page.locator('.capture-row').filter({ hasText: '123.45 KB' })
+  const stage = audio.getByRole('status')
+  await expect(stage).toHaveText('Queued')
+  await expect(stage).toHaveCSS('color', 'rgb(100, 99, 107)')
+  await expect(stage).toHaveText('Transcribing…')
+  await expect(stage).toHaveCSS('color', 'rgb(36, 92, 158)')
+  await expect(stage).toHaveText('Processing…')
+  await expect(stage).toHaveCSS('color', 'rgb(96, 75, 193)')
+  const title = 'Explore new ideas for the studio'
+  await expect(audio).toContainText(title)
+  await expect(page.locator('.note-row').getByText(title)).toHaveCount(1)
+  await expect(audio).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Originals' }).click()
+  await expect(audio).toBeVisible()
+  await expect(stage).toHaveCount(0)
+  await audio.getByText(title).click()
+  await audio.getByRole('button', { name: 'Delete audio' }).click()
+  await audio.getByRole('button', { name: 'Delete audio' }).click()
+  await expect(audio).toHaveCount(0)
+  await expect(page.locator('.capture-row strong').filter({ hasText: title })).toBeVisible()
+})
+
 test('right-click edits a backlog in place without changing its description or the current view', async ({
   page,
 }) => {

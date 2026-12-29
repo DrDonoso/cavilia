@@ -628,6 +628,8 @@ export interface components {
         };
         /** CaptureView */
         CaptureView: {
+            /** Audio Bytes */
+            audio_bytes: number | null;
             /**
              * Created At
              * Format: date-time

@@ -14,6 +14,13 @@ export function useLocale() {
   return { locale, t: translate(locale) }
 }
 
+export function audioSize(bytes: number, locale: Locale) {
+  if (bytes < 1000) return `${bytes} B`
+  const mb = bytes >= 1_000_000
+  const value = bytes / (mb ? 1_000_000 : 1000)
+  return `${value.toLocaleString(locale, { maximumFractionDigits: 2 })} ${mb ? 'MB' : 'KB'}`
+}
+
 export function kindLabels(t: Translate): Record<Kind, string> {
   return {
     idea: t('Idea', 'Idea'),

@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { setupWorker } from 'msw/browser'
 import type { Backlog, Capture, Models, Note, Status } from '../api/client'
 import { browserLocale, translate } from '../locale'
@@ -54,6 +54,7 @@ function createNote(input: Models['NewNote']): Note {
 async function capture(request: Request, isText: boolean, requestId: string) {
   const t = translate(user.locale)
   const text: Models['TextCapture'] | undefined = isText ? await request.json() : undefined
+  const blob = isText ? null : await request.blob()
   const key = text?.request_id || requestId
   if (sent.has(key)) return HttpResponse.json(sent.get(key))
   const value = text?.text ?? t('Explorar nuevas ideas para el estudio', 'Explore new ideas for the studio')
@@ -61,14 +62,36 @@ async function capture(request: Request, isText: boolean, requestId: string) {
     id: ++serial,
     created_at: new Date().toISOString(),
     text: isText ? value : null,
-    state: 'ready',
-    has_audio: !isText,
-    transcript: !isText ? value : null,
+    state: blob ? 'queued' : 'ready',
+    has_audio: Boolean(blob),
+    audio_bytes: blob?.size ?? null,
+    transcript: null,
     error: null,
   }
-  if (!isText) audio.set(source.id, await request.blob())
   captures.unshift(source)
   sent.set(key, source)
+  if (blob) {
+    audio.set(source.id, blob)
+    void processAudio(source, value)
+  } else {
+    organize(source, value)
+  }
+  return HttpResponse.json(source)
+}
+
+async function processAudio(source: Capture, value: string) {
+  await delay(1000)
+  if (!source.has_audio) return
+  source.state = 'processing'
+  await delay(2500)
+  if (!source.has_audio) return
+  source.transcript = value
+  await delay(2500)
+  organize(source, value)
+  source.state = 'ready'
+}
+
+function organize(source: Capture, value: string) {
   for (const part of value
     .split(/[\n;]+/)
     .map((s) => s.trim())
@@ -90,7 +113,6 @@ async function capture(request: Request, isText: boolean, requestId: string) {
     note.reviewed = false
     if (choice?.shared) note.suggested_backlog_id = choice.id
   }
-  return HttpResponse.json(source)
 }
 
 async function backlogApi(request: Request, id: number, sub: string, target: string) {
@@ -212,6 +234,8 @@ export const worker = setupWorker(
       if (sub === 'audio') {
         if (method === 'DELETE') {
           source.has_audio = false
+          source.audio_bytes = null
+          if (!source.transcript) source.state = 'ready'
           audio.delete(id)
           return ok()
         }

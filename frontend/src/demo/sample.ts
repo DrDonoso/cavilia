@@ -106,6 +106,7 @@ export function sample(locale: Locale) {
       error: null,
       state: 'ready',
       has_audio: false,
+      audio_bytes: null,
     })
   }
   add(

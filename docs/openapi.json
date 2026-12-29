@@ -250,6 +250,17 @@
       },
       "CaptureView": {
         "properties": {
+          "audio_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Bytes"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -314,6 +325,7 @@
           "text",
           "transcript",
           "has_audio",
+          "audio_bytes",
           "state",
           "error"
         ],

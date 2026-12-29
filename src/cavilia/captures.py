@@ -30,6 +30,7 @@ class CaptureView(BaseModel):
     text: str | None
     transcript: str | None
     has_audio: bool
+    audio_bytes: int | None
     state: CaptureState
     error: str | None
 
@@ -46,6 +47,7 @@ def view(source: Capture) -> CaptureView:
         text=source.text,
         transcript=source.transcript,
         has_audio=bool(source.audio_file),
+        audio_bytes=source.audio_bytes,
         state=source.state,
         error=source.error,
     )
@@ -64,6 +66,7 @@ async def save(
     text: str | None = None,
     audio_file: str | None = None,
     audio_type: str | None = None,
+    audio_bytes: int | None = None,
 ) -> Capture:
     inserted = await db.scalar(
         insert(Capture)
@@ -73,6 +76,7 @@ async def save(
             text=text,
             audio_file=audio_file,
             audio_type=audio_type,
+            audio_bytes=audio_bytes,
             state=initial_state(text is not None),
         )
         .on_conflict_do_nothing(index_elements=["owner_id", "request_id"])
@@ -174,7 +178,9 @@ async def capture_audio(request_id: UUID, request: Request, db: DB, user: Curren
             raise HTTPException(415, "invalid_audio")
         ext, mime = await run_in_threadpool(inspect_audio, path)
         path = path.rename(path.with_suffix(f".{ext}"))
-        source = await save(db, user.id, request_id, audio_file=path.name, audio_type=mime)
+        source = await save(
+            db, user.id, request_id, audio_file=path.name, audio_type=mime, audio_bytes=size
+        )
         keep = source.audio_file == path.name
         return view(source)
     finally:
@@ -203,6 +209,7 @@ async def delete_audio(capture_id: int, db: DB, user: Current) -> None:
     (settings.audio_dir / source.audio_file).unlink(missing_ok=True)
     source.audio_file = None
     source.audio_type = None
+    source.audio_bytes = None
     if not source.transcript:
         source.state = "ready"
         source.job_key = source.lease_until = source.error = None

@@ -35,7 +35,7 @@ Capture it once instead of deciding where each thought belongs while you're out.
 
 ## Features
 
-- **Capture now, review later.** Type, record in the foreground or upload audio. Listen before sending. The server saves the original before starting any processing.
+- **Capture now, review later.** Type, record in the foreground or upload audio. Check the recording size against the upload limit and listen before sending. The server saves the original first. Inbox and Originals show its size and label each active stage: queued (gray), transcribing (blue) or processing ideas (violet).
 - **Organize without committing.** Filter by type or tag, search across permitted notes and originals, and archive or restore notes. Reviewing an idea doesn't change its board status.
 - **Work in lists or boards.** Each backlog has a description and customizable columns. Drag a card or choose a status in the editor on touch devices. Right-click a backlog you own in the sidebar, press Shift+F10 on its link or tap **⋯** to rename it and change its color without leaving the current view.
 - **Share deliberately.** Owners manage members and columns. Editors can change notes. Readers can view them. Sharing a backlog includes existing and archived notes, never the private source recording.
