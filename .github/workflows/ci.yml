@@ -74,17 +74,23 @@ jobs:
       - run: npm run test:e2e
 
   docker:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # Pull requests check amd64. Releases also build and test arm64 on a native runner.
+        arch: ${{ fromJSON(github.event_name == 'pull_request' && '["amd64"]' || '["amd64", "arm64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
+          platforms: linux/${{ matrix.arch }}
           load: true
           tags: drdonoso/cavilia:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Builds that share a scope overwrite each other's cache.
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
       - name: Start an isolated installation
         run: |
           {
