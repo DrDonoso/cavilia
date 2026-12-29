@@ -1,0 +1,138 @@
+from datetime import UTC, datetime
+from typing import Literal, TypedDict
+from uuid import UUID
+
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+Locale = Literal["en", "es"]
+MemberRole = Literal["editor", "reader"]
+Role = Literal["owner", "editor", "reader"]
+Kind = Literal["idea", "task", "improvement", "bug", "reminder"]
+CaptureState = Literal["queued", "processing", "failed", "manual", "ready"]
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Column(TypedDict):
+    id: str
+    name: str
+
+
+class Grant(TypedDict):
+    backlog_id: int
+    role: MemberRole
+
+
+def initial_columns() -> list[Column]:
+    return [{"id": key, "name": ""} for key in ("todo", "doing", "done")]
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {datetime: DateTime(timezone=True)}
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(unique=True)
+    name: Mapped[str]
+    email: Mapped[str | None] = mapped_column(unique=True)
+    password_hash: Mapped[str | None]
+    google_subject: Mapped[str | None] = mapped_column(unique=True)
+    is_admin: Mapped[bool] = mapped_column(default=False)
+    locale: Mapped[Locale] = mapped_column(String)
+    seen_news: Mapped[list[str] | None] = mapped_column(JSON)
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+
+    digest: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime]
+
+
+class Invitation(Base):
+    __tablename__ = "invitations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    creator_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    email: Mapped[str] = mapped_column(index=True)
+    digest: Mapped[str] = mapped_column(unique=True)
+    grants: Mapped[list[Grant]] = mapped_column(JSON)
+    locale: Mapped[Locale] = mapped_column(String)
+    expires_at: Mapped[datetime]
+    sent: Mapped[bool] = mapped_column(default=False)
+
+
+class Backlog(Base):
+    __tablename__ = "backlogs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str]
+    description: Mapped[str]
+    color: Mapped[str]
+    shared: Mapped[bool] = mapped_column(default=False)
+    columns: Mapped[list[Column]] = mapped_column(JSON, default=initial_columns)
+
+
+class Member(Base):
+    __tablename__ = "members"
+
+    backlog_id: Mapped[int] = mapped_column(ForeignKey("backlogs.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
+    role: Mapped[MemberRole] = mapped_column(String)
+
+
+class Capture(Base):
+    __tablename__ = "captures"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "request_id"),
+        Index("ix_capture_work", "state", "lease_until"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[UUID]
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    text: Mapped[str | None]
+    audio_file: Mapped[str | None]
+    audio_type: Mapped[str | None]
+    transcript: Mapped[str | None]
+    state: Mapped[CaptureState] = mapped_column(String)
+    error: Mapped[str | None]
+    lease_until: Mapped[datetime | None]
+    job_key: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class Note(Base):
+    __tablename__ = "notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    capture_id: Mapped[int | None] = mapped_column(ForeignKey("captures.id"), index=True)
+    # An unassigned proposal is private to its author, even when it suggests a shared space.
+    backlog_id: Mapped[int | None] = mapped_column(ForeignKey("backlogs.id"), index=True)
+    suggested_backlog_id: Mapped[int | None] = mapped_column(ForeignKey("backlogs.id"))
+    column_id: Mapped[str | None]
+    title: Mapped[str]
+    content: Mapped[str]
+    kind: Mapped[Kind] = mapped_column(String)
+    tags: Mapped[list[str]] = mapped_column(JSON)
+    archived: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
+
+
+class Review(Base):
+    __tablename__ = "reviews"
+
+    note_id: Mapped[int] = mapped_column(
+        ForeignKey("notes.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)

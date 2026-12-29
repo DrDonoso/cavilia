@@ -1,0 +1,183 @@
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+from sqlalchemy import Select, and_, exists, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from cavilia.accounts import Current, Username
+from cavilia.db import DB
+from cavilia.models import Backlog, Column, Member, MemberRole, Note, Role, User
+
+router = APIRouter(prefix="/backlogs")
+Color = Literal["iris", "fern", "ochre", "rose", "blue", "stone"]
+
+
+class BacklogInput(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    description: str = Field(default="", max_length=1000)
+    color: Color = "iris"
+
+
+class BacklogView(BaseModel):
+    id: int
+    title: str
+    description: str
+    color: str
+    shared: bool
+    columns: list[Column]
+    role: Role
+
+
+class MemberInput(BaseModel):
+    username: Username
+    role: MemberRole
+    confirm_share: bool = False
+
+
+class Collaborator(BaseModel):
+    id: int
+    username: str
+    name: str
+    role: Role
+
+
+class ColumnInput(BaseModel):
+    id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=64)]
+
+
+class BoardInput(BaseModel):
+    columns: list[ColumnInput] = Field(min_length=1, max_length=50)
+    move_to: str | None = None
+
+    @model_validator(mode="after")
+    def valid_columns(self) -> "BoardInput":
+        ids = {column.id for column in self.columns}
+        if len(ids) != len(self.columns) or (self.move_to and self.move_to not in ids):
+            raise ValueError("Invalid column IDs")
+        if any(not c.name and c.id not in {"todo", "doing", "done"} for c in self.columns):
+            raise ValueError("Custom columns must have a name")
+        return self
+
+
+def view(backlog: Backlog, role: Role) -> BacklogView:
+    return BacklogView(
+        id=backlog.id,
+        title=backlog.title,
+        description=backlog.description,
+        color=backlog.color,
+        shared=backlog.shared,
+        columns=backlog.columns,
+        role=role,
+    )
+
+
+def accessible(user_id: int, *, writable: bool = False) -> Select[Backlog]:
+    memberships = select(Member.backlog_id).where(Member.user_id == user_id)
+    if writable:
+        memberships = memberships.where(Member.role == "editor")
+    return select(Backlog).where(or_(Backlog.owner_id == user_id, Backlog.id.in_(memberships)))
+
+
+async def owned(db: AsyncSession, user_id: int, backlog_id: int, *, lock: bool = True) -> Backlog:
+    query = select(Backlog).where(Backlog.id == backlog_id, Backlog.owner_id == user_id)
+    backlog = await db.scalar(query.with_for_update() if lock else query)
+    if not backlog:
+        raise HTTPException(404, "not_found")
+    return backlog
+
+
+def confirm_sharing(backlog: Backlog, confirmed: bool) -> None:
+    if not backlog.shared and not confirmed:
+        raise HTTPException(409, "confirm_share")
+    # Never auto-file in a previously shared backlog, even after a member leaves.
+    backlog.shared = True
+
+
+async def set_member(db: AsyncSession, backlog_id: int, user_id: int, role: MemberRole) -> None:
+    stmt = insert(Member).values(backlog_id=backlog_id, user_id=user_id, role=role)
+    await db.execute(
+        stmt.on_conflict_do_update(index_elements=["backlog_id", "user_id"], set_={"role": role})
+    )
+
+
+@router.get("")
+async def list_backlogs(db: DB, user: Current) -> list[BacklogView]:
+    rows = await db.execute(
+        select(Backlog, Member.role)
+        .outerjoin(Member, and_(Member.backlog_id == Backlog.id, Member.user_id == user.id))
+        .where(or_(Backlog.owner_id == user.id, Member.role.is_not(None)))
+        .order_by(Backlog.id)
+    )
+    return [view(b, role or "owner") for b, role in rows]
+
+
+@router.post("", status_code=201)
+async def create_backlog(data: BacklogInput, db: DB, user: Current) -> BacklogView:
+    backlog = Backlog(owner_id=user.id, **data.model_dump())
+    db.add(backlog)
+    await db.commit()
+    return view(backlog, "owner")
+
+
+@router.put("/{backlog_id}")
+async def edit_backlog(backlog_id: int, data: BacklogInput, db: DB, user: Current) -> BacklogView:
+    backlog = await owned(db, user.id, backlog_id)
+    backlog.title = data.title
+    backlog.description = data.description
+    backlog.color = data.color
+    await db.commit()
+    return view(backlog, "owner")
+
+
+@router.put("/{backlog_id}/columns")
+async def edit_columns(backlog_id: int, data: BoardInput, db: DB, user: Current) -> BacklogView:
+    backlog = await owned(db, user.id, backlog_id)
+    removed = {c["id"] for c in backlog.columns} - {c.id for c in data.columns}
+    if removed:
+        affected = and_(Note.backlog_id == backlog_id, Note.column_id.in_(removed))
+        if data.move_to:
+            await db.execute(update(Note).where(affected).values(column_id=data.move_to))
+        elif await db.scalar(select(exists().where(affected))):
+            raise HTTPException(409, "column_in_use")
+    backlog.columns = [{"id": c.id, "name": c.name} for c in data.columns]
+    await db.commit()
+    return view(backlog, "owner")
+
+
+@router.get("/{backlog_id}/members")
+async def members(backlog_id: int, db: DB, user: Current) -> list[Collaborator]:
+    await owned(db, user.id, backlog_id, lock=False)
+    rows = await db.execute(
+        select(User, Member.role)
+        .join(Member)
+        .where(Member.backlog_id == backlog_id)
+        .order_by(User.username)
+    )
+    return [Collaborator(id=u.id, name=u.name, username=u.username, role=role) for u, role in rows]
+
+
+@router.put("/{backlog_id}/members")
+async def share(backlog_id: int, data: MemberInput, db: DB, user: Current) -> Collaborator:
+    backlog = await owned(db, user.id, backlog_id)
+    target = await db.scalar(select(User).where(User.username == data.username.lower()))
+    if not target:
+        raise HTTPException(404, "user_unknown")
+    if target.id == user.id:
+        raise HTTPException(409, "already_owner")
+    confirm_sharing(backlog, data.confirm_share)
+    await set_member(db, backlog.id, target.id, data.role)
+    await db.commit()
+    return Collaborator(id=target.id, username=target.username, name=target.name, role=data.role)
+
+
+@router.delete("/{backlog_id}/members/{member_id}", status_code=204)
+async def remove_member(backlog_id: int, member_id: int, db: DB, user: Current) -> None:
+    await owned(db, user.id, backlog_id)
+    member = await db.get(Member, (backlog_id, member_id))
+    if not member:
+        raise HTTPException(404, "not_found")
+    await db.delete(member)
+    await db.commit()

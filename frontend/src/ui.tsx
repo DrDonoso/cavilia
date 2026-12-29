@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Check, ChevronDown, Globe2, LoaderCircle, X } from 'lucide-react'
+import { ApiError, type Locale } from './api/client'
+import { errorText, useLocale } from './locale'
+
+export function Brand() {
+  return (
+    <span className="brand">
+      <img src="/cavilia.svg" width="32" height="32" alt="" />
+      Cavilia
+    </span>
+  )
+}
+
+export function Language({ onChange }: { onChange: (language: Locale) => void }) {
+  const { locale, t } = useLocale()
+  return (
+    <label className="language">
+      <Globe2 size={16} />
+      <select
+        aria-label={t('Idioma', 'Language')}
+        value={locale}
+        onChange={(event) => onChange(event.target.value === 'es' ? 'es' : 'en')}
+      >
+        <option value="es">Español</option>
+        <option value="en">English</option>
+      </select>
+      <ChevronDown size={14} />
+    </label>
+  )
+}
+
+export function Loading() {
+  const { t } = useLocale()
+  return (
+    <div className="loading" role="status">
+      <LoaderCircle className="spin" size={20} />
+      {t('Cargando…', 'Loading…')}
+    </div>
+  )
+}
+
+export function Alert({ error }: { error?: string | null }) {
+  const { t } = useLocale()
+  return error ? (
+    <p className="alert" role="alert">
+      {errorText(t, error)}
+    </p>
+  ) : null
+}
+
+export function useAction() {
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  async function run(action: () => Promise<void>) {
+    if (pending) return
+    setPending(true)
+    setError(null)
+    try {
+      await action()
+    } catch (e) {
+      if (e instanceof ApiError) setError(e.code)
+      else {
+        console.error(e)
+        setError('unavailable')
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+  return { pending, error, setError, run }
+}
+
+export function Dialog({
+  title,
+  onClose,
+  children,
+  wide = false,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  wide?: boolean
+}) {
+  const { t } = useLocale()
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    dialog
+      .querySelector<HTMLElement>('input[type=search], .note-title, input[name=title], .capture-box textarea')
+      ?.focus()
+    return () => dialog.close()
+  }, [])
+  return createPortal(
+    <dialog
+      ref={ref}
+      aria-label={title}
+      className={wide ? 'wide' : ''}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          onClose()
+        }
+      }}
+    >
+      <div className="dialog-head">
+        <h2>{title}</h2>
+        <button type="button" className="icon" aria-label={t('Cerrar', 'Close')} onClick={onClose}>
+          <X />
+        </button>
+      </div>
+      <div className="dialog-body">{children}</div>
+    </dialog>,
+    document.body,
+  )
+}
+
+export function CheckRow({
+  value,
+  onChange,
+  children,
+}: {
+  value: boolean
+  onChange: (on: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <label className="check-row">
+      <input type="checkbox" checked={value} onChange={(event) => onChange(event.target.checked)} />
+      <span>{children}</span>
+    </label>
+  )
+}
+
+export function Notice({ message }: { message: string }) {
+  return (
+    <div role="status" className="notice">
+      <Check size={16} />
+      {message}
+    </div>
+  )
+}

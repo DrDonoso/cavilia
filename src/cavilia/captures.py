@@ -1,0 +1,232 @@
+import json
+import logging
+import subprocess
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated
+from uuid import UUID, uuid4
+
+import anyio
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, StringConstraints
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from starlette.concurrency import run_in_threadpool
+
+from cavilia.accounts import Current
+from cavilia.config import settings
+from cavilia.db import DB
+from cavilia.models import Capture, CaptureState
+from cavilia.notes import private_capture
+
+router = APIRouter(prefix="/captures")
+logger = logging.getLogger(__name__)
+
+
+class CaptureView(BaseModel):
+    id: int
+    created_at: datetime
+    text: str | None
+    transcript: str | None
+    has_audio: bool
+    state: CaptureState
+    error: str | None
+
+
+class TextCapture(BaseModel):
+    request_id: UUID
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100_000)]
+
+
+def view(source: Capture) -> CaptureView:
+    return CaptureView(
+        id=source.id,
+        created_at=source.created_at,
+        text=source.text,
+        transcript=source.transcript,
+        has_audio=bool(source.audio_file),
+        state=source.state,
+        error=source.error,
+    )
+
+
+def initial_state(has_text: bool) -> CaptureState:
+    service = settings.classification if has_text else settings.transcription
+    return "queued" if service == "ready" else "manual"
+
+
+async def save(
+    db: DB,
+    user_id: int,
+    request_id: UUID,
+    *,
+    text: str | None = None,
+    audio_file: str | None = None,
+    audio_type: str | None = None,
+) -> Capture:
+    inserted = await db.scalar(
+        insert(Capture)
+        .values(
+            owner_id=user_id,
+            request_id=request_id,
+            text=text,
+            audio_file=audio_file,
+            audio_type=audio_type,
+            state=initial_state(text is not None),
+        )
+        .on_conflict_do_nothing(index_elements=["owner_id", "request_id"])
+        .returning(Capture)
+    )
+    if inserted is None:
+        inserted = (
+            await db.scalars(
+                select(Capture).where(Capture.owner_id == user_id, Capture.request_id == request_id)
+            )
+        ).one()
+    await db.commit()
+    return inserted
+
+
+@router.get("")
+async def list_captures(db: DB, user: Current) -> list[CaptureView]:
+    sources = await db.scalars(
+        select(Capture).where(Capture.owner_id == user.id).order_by(Capture.id.desc())
+    )
+    return [view(source) for source in sources]
+
+
+@router.post("/text", status_code=201)
+async def capture_text(data: TextCapture, db: DB, user: Current) -> CaptureView:
+    return view(await save(db, user.id, data.request_id, text=data.text))
+
+
+audio_formats = {
+    "mov": ("m4a", "audio/mp4"),
+    "matroska": ("webm", "audio/webm"),
+    "wav": ("wav", "audio/wav"),
+    "mp3": ("mp3", "audio/mpeg"),
+    "ogg": ("ogg", "audio/ogg"),
+    "flac": ("flac", "audio/flac"),
+}
+
+
+def inspect_audio(path: Path) -> tuple[str, str]:
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,wav,mp3,ogg,flac",
+                "-show_entries",
+                "format=format_name:stream=codec_type,codec_name",
+                "-of",
+                "json",
+                str(path.absolute()),
+            ],
+            capture_output=True,
+            timeout=12,
+            check=True,
+        )
+        info = json.loads(result.stdout)
+        streams = info.get("streams", [])
+        if (
+            len(streams) != 1
+            or streams[0].get("codec_type") != "audio"
+            or not streams[0].get("codec_name")
+        ):
+            raise HTTPException(415, "invalid_audio")
+        return audio_formats[info["format"]["format_name"].split(",")[0]]
+    except (subprocess.SubprocessError, ValueError, KeyError) as exc:
+        raise HTTPException(415, "invalid_audio") from exc
+    except FileNotFoundError as exc:
+        logger.error("ffprobe is required to validate audio")
+        raise HTTPException(503, "audio_unavailable") from exc
+
+
+binary_audio = {"audio/*": {"schema": {"type": "string", "format": "binary"}}}
+
+
+@router.post(
+    "/audio/{request_id}",
+    status_code=201,
+    openapi_extra={"requestBody": {"required": True, "content": binary_audio}},
+)
+async def capture_audio(request_id: UUID, request: Request, db: DB, user: Current) -> CaptureView:
+    length = request.headers.get("content-length")
+    if length and length.isdigit() and int(length) > settings.audio_limit:
+        raise HTTPException(413, "audio_too_large")
+    path = settings.audio_dir / uuid4().hex
+    keep = False
+    try:
+        size = 0
+        async with await anyio.open_file(path, "xb") as output:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > settings.audio_limit:
+                    raise HTTPException(413, "audio_too_large")
+                await output.write(chunk)
+        if not size:
+            raise HTTPException(415, "invalid_audio")
+        ext, mime = await run_in_threadpool(inspect_audio, path)
+        path = path.rename(path.with_suffix(f".{ext}"))
+        source = await save(db, user.id, request_id, audio_file=path.name, audio_type=mime)
+        keep = source.audio_file == path.name
+        return view(source)
+    finally:
+        if not keep:
+            path.unlink(missing_ok=True)
+
+
+@router.get(
+    "/{capture_id}/audio", response_class=FileResponse, responses={200: {"content": binary_audio}}
+)
+async def play(capture_id: int, db: DB, user: Current) -> FileResponse:
+    source = await private_capture(db, user.id, capture_id)
+    if not source.audio_file:
+        raise HTTPException(404, "not_found")
+    path = settings.audio_dir / source.audio_file
+    if not path.is_file():
+        raise HTTPException(410, "missing_audio")
+    return FileResponse(path, media_type=source.audio_type)
+
+
+@router.delete("/{capture_id}/audio", status_code=204)
+async def delete_audio(capture_id: int, db: DB, user: Current) -> None:
+    source = await private_capture(db, user.id, capture_id, lock=True)
+    if not source.audio_file:
+        raise HTTPException(404, "not_found")
+    (settings.audio_dir / source.audio_file).unlink(missing_ok=True)
+    source.audio_file = None
+    source.audio_type = None
+    if not source.transcript:
+        source.state = "ready"
+        source.job_key = source.lease_until = source.error = None
+    await db.commit()
+
+
+@router.post("/{capture_id}/retry")
+async def retry(capture_id: int, db: DB, user: Current) -> CaptureView:
+    source = await private_capture(db, user.id, capture_id, lock=True)
+    if source.state not in ("manual", "failed"):
+        raise HTTPException(409, "processing")
+    source.state = initial_state(bool(source.text or source.transcript))
+    if source.state == "manual":
+        raise HTTPException(409, "provider_unavailable")
+    source.error = None
+    await db.commit()
+    return view(source)
+
+
+@router.post("/{capture_id}/dismiss", status_code=204)
+async def dismiss(capture_id: int, db: DB, user: Current) -> None:
+    source = await private_capture(db, user.id, capture_id, lock=True)
+    if source.state not in ("manual", "failed"):
+        raise HTTPException(409, "processing")
+    source.state = "ready"
+    source.error = None
+    await db.commit()

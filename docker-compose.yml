@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cavilia
+      POSTGRES_USER: cavilia
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cavilia -d cavilia"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  app:
+    image: drdonoso/cavilia:${CAVILIA_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      AUDIO_DIR: /app/data/audio
+    ports:
+      - "${CAVILIA_PORT:-7781}:7781"
+    volumes:
+      - audio:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7781/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
+    profiles: [transcription]
+    restart: unless-stopped
+    environment:
+      PRELOAD_MODELS: '["${TRANSCRIPTION_MODEL:-Systran/faster-whisper-small}"]'
+      WHISPER__COMPUTE_TYPE: int8
+      ENABLE_UI: "false"
+    volumes:
+      - speaches-models:/home/ubuntu/.cache/huggingface/hub
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5m
+
+volumes:
+  pgdata:
+  audio:
+  speaches-models:

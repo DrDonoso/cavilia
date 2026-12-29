@@ -1,0 +1,61 @@
+import type { components } from './schema'
+
+export type Models = components['schemas']
+export type Account = Models['Account']
+export type Status = Models['Status']
+export type Backlog = Models['BacklogView']
+export type Note = Models['NoteView']
+export type Capture = Models['CaptureView']
+export type Column = Models['Column']
+export type Kind = Note['kind']
+export type Locale = Account['locale']
+
+export function clientId() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  // LAN HTTP origins can upload files and text but lack the secure-context UUID API.
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('')
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly code: string,
+    readonly status: number,
+  ) {
+    super(code)
+  }
+}
+
+export function api<T = void>(path: string, method?: string, body?: object): Promise<T>
+export async function api(path: string, method = 'GET', body?: object): Promise<unknown> {
+  const headers = new Headers({ 'X-Cavilia': '1' })
+  if (body && !(body instanceof Blob)) headers.set('Content-Type', 'application/json')
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      body: body instanceof Blob ? body : body && JSON.stringify(body),
+    })
+  } catch (error) {
+    if (error instanceof TypeError) throw new ApiError('offline', 0)
+    throw error
+  }
+  if (!response.ok) {
+    const data = response.headers.get('content-type')?.includes('application/json')
+      ? await response.json()
+      : null
+    if (response.status === 401 && data?.detail === 'login_required') {
+      window.dispatchEvent(new Event('cavilia:expired'))
+    }
+    throw new ApiError(typeof data?.detail === 'string' ? data.detail : 'unavailable', response.status)
+  }
+  return response.status === 204 ? undefined : response.json()
+}
+
+export async function startGoogle(input: Models['GoogleStart']) {
+  const response = await api<{ url: string }>('/auth/google', 'POST', input)
+  window.location.assign(response.url)
+}

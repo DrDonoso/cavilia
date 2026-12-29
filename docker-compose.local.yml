@@ -1,0 +1,16 @@
+services:
+  app:
+    image: cavilia:local
+    build: .
+    pull_policy: build
+    depends_on:
+      speaches:
+        condition: service_healthy
+    environment:
+      TRANSCRIPTION_BASE_URL: http://speaches:8000/v1
+      TRANSCRIPTION_MODEL: Systran/faster-whisper-small
+      TRANSCRIPTION_API_KEY: ""
+  speaches:
+    profiles: !reset []
+    environment:
+      PRELOAD_MODELS: '["Systran/faster-whisper-small"]'
