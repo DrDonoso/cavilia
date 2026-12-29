@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field, StrictBool, StrictInt, ValidationError
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from cavilia.backlogs import accessible
 from cavilia.config import settings
 from cavilia.db import sessions
 from cavilia.models import Backlog, Capture, Note, now
@@ -97,14 +96,25 @@ async def classify(text: str, choices: list[Choice]) -> list[Candidate]:
 
 async def options(user_id: int) -> list[Choice]:
     async with sessions() as db:
-        backlogs = (await db.scalars(accessible(user_id, writable=True))).all()
+        # Only include backlogs owned by this user, and only reuse tags from never-shared
+        # backlogs, so collaborator-controlled text never enters the private AI prompt.
+        backlogs = (
+            await db.scalars(
+                select(Backlog).where(Backlog.owner_id == user_id).order_by(Backlog.id)
+            )
+        ).all()
         tags: dict[int, set[str]] = {b.id: set() for b in backlogs}
-        rows = await db.execute(
-            select(Note.backlog_id, Note.tags).where(Note.backlog_id.in_(tags.keys()))
-        )
-        for backlog_id, labels in rows:
-            if backlog_id is not None:
-                tags[backlog_id].update(labels)
+        private_ids = {b.id for b in backlogs if not b.shared}
+        if private_ids:
+            rows = await db.execute(
+                select(Note.backlog_id, Note.tags).where(
+                    Note.backlog_id.in_(private_ids),
+                    Note.author_id == user_id,
+                )
+            )
+            for backlog_id, labels in rows:
+                if backlog_id is not None:
+                    tags[backlog_id].update(labels)
         return [
             Choice(id=b.id, title=b.title, description=b.description, tags=sorted(tags[b.id])[:100])
             for b in backlogs
@@ -171,13 +181,15 @@ async def process_one() -> bool:
         else:
             offered = {c.id for c in choices}
             wanted = {idea.backlog_id for idea in ideas if idea.backlog_id in offered}
-            destinations = await db.scalars(
-                accessible(job.owner_id, writable=True)
-                .where(Backlog.id.in_(wanted))
-                .order_by(Backlog.id)
-                .with_for_update()
-            )
-            by_id = {b.id: b for b in destinations}
+            by_id: dict[int, Backlog] = {}
+            if wanted:
+                destinations = await db.scalars(
+                    select(Backlog)
+                    .where(Backlog.owner_id == job.owner_id, Backlog.id.in_(wanted))
+                    .order_by(Backlog.id)
+                    .with_for_update()
+                )
+                by_id = {b.id: b for b in destinations}
             for idea in ideas:
                 b = by_id.get(idea.backlog_id) if idea.backlog_id else None
                 assign = b and b.owner_id == job.owner_id and not b.shared and idea.confident

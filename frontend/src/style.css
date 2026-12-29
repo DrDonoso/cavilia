@@ -1370,6 +1370,26 @@ dialog::backdrop {
   font-size: 15px;
   line-height: 1.7;
 }
+.note-editor.sharing .note-title {
+  max-height: none;
+  overflow-y: hidden;
+}
+.note-editor.sharing .note-content {
+  field-sizing: content;
+  height: auto;
+  min-height: 85px;
+  overflow-y: hidden;
+  resize: none;
+}
+.note-editor .share-tags {
+  flex-wrap: wrap;
+  overflow: visible;
+  margin-top: 0;
+}
+.note-editor .share-tags .tag {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .search-results {
   margin-top: 12px;
 }

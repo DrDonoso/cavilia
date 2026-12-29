@@ -64,6 +64,24 @@ async def test_roles_board_archive_and_review(admin: AsyncClient, member: AsyncC
     assert (await admin.post(note_url + "/review")).status_code == 404
 
 
+async def test_member_can_leave_shared_backlog_without_removing_others(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    space = (await member.post("/api/backlogs", json={"title": "Casa"})).json()
+    url = f"/api/backlogs/{space['id']}/members"
+    owner_id = (await member.get("/api/auth/status")).json()["user"]["id"]
+    admin_id = (await admin.get("/api/auth/status")).json()["user"]["id"]
+    assert (
+        await member.put(url, json={"username": "owner", "role": "editor", "confirm_share": True})
+    ).status_code == 200
+    assert (await member.delete(f"{url}/{owner_id}")).status_code == 404
+    assert (await admin.delete(f"{url}/{owner_id}")).status_code == 404
+    assert (await admin.delete(f"{url}/{admin_id}")).status_code == 204
+    assert (await admin.delete(f"{url}/{admin_id}")).status_code == 404
+    assert (await admin.get("/api/backlogs")).json() == []
+    assert (await member.get("/api/backlogs")).json()[0]["shared"] is True
+
+
 async def test_optional_smtp_and_single_use_invitation(
     admin: AsyncClient, member: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

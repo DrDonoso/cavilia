@@ -74,7 +74,7 @@ async function capture(request: Request, isText: boolean, requestId: string) {
     .map((s) => s.trim())
     .filter(Boolean)) {
     const candidates = backlogs.filter(
-      (b) => b.role !== 'reader' && part.toLowerCase().includes(b.title.toLowerCase()),
+      (b) => b.role === 'owner' && part.toLowerCase().includes(b.title.toLowerCase()),
     )
     const choice = candidates.length === 1 ? candidates[0] : null
     const note = createNote({
@@ -101,6 +101,15 @@ async function backlogApi(request: Request, id: number, sub: string, target: str
     const added: Backlog = { ...data, id: ++serial, shared: false, role: 'owner', columns }
     backlogs.push(added)
     return HttpResponse.json(added)
+  }
+  if (request.method === 'DELETE' && sub === 'members' && space && space.role !== 'owner') {
+    if (Number(target) !== user.id) return fail('forbidden')
+    backlogs.splice(backlogs.indexOf(space), 1)
+    for (let i = notes.length - 1; i >= 0; i--) {
+      if (notes[i].backlog_id === id) notes.splice(i, 1)
+      else if (notes[i].suggested_backlog_id === id) notes[i].suggested_backlog_id = null
+    }
+    return ok()
   }
   if (!space || space.role !== 'owner') return fail('forbidden')
   if (!sub) {

@@ -25,7 +25,13 @@ class Idea(BaseModel):
     @field_validator("tags")
     @classmethod
     def normalize_tags(cls, tags: list[str]) -> list[str]:
-        clean = (t.strip().lstrip("#").strip().lower() for t in tags)
+        clean = (
+            " ".join("".join(c if c.isprintable() else " " for c in t).split())
+            .lstrip("#")
+            .strip()
+            .lower()
+            for t in tags
+        )
         return list(dict.fromkeys(t for t in clean if t))
 
 

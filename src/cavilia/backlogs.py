@@ -175,7 +175,17 @@ async def share(backlog_id: int, data: MemberInput, db: DB, user: Current) -> Co
 
 @router.delete("/{backlog_id}/members/{member_id}", status_code=204)
 async def remove_member(backlog_id: int, member_id: int, db: DB, user: Current) -> None:
-    await owned(db, user.id, backlog_id)
+    if member_id == user.id:
+        joined = await db.scalar(
+            select(Backlog.id)
+            .join(Member, Member.backlog_id == Backlog.id)
+            .where(Backlog.id == backlog_id, Member.user_id == user.id)
+            .with_for_update(of=Backlog)
+        )
+        if joined is None:
+            raise HTTPException(404, "not_found")
+    else:
+        await owned(db, user.id, backlog_id)
     member = await db.get(Member, (backlog_id, member_id))
     if not member:
         raise HTTPException(404, "not_found")

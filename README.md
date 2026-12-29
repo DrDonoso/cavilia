@@ -228,4 +228,4 @@ See [the development guide](docs/development.md) for setup, API generation, scre
 
 Originals are private to their author in the app. Anyone with host, database or backup access can still access stored data. Protect the machine, the volumes and your backups. Never commit `.env`, production data or recordings.
 
-If configured, the transcription endpoint receives the recording. The classifier receives text or a transcript, plus names, descriptions and reusable tags of writable backlogs. Choose providers you trust. SMTP receives invitation email addresses and links; Google is contacted only during the Google flow. The static demo does not use these services.
+If configured, the transcription endpoint receives the recording. The classifier receives text or a transcript, plus names and descriptions of backlogs you own and reusable tags from your private (never-shared) backlogs. Choose providers you trust. SMTP receives invitation email addresses and links; Google is contacted only during the Google flow. The static demo does not use these services.

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Archive,
@@ -17,6 +17,7 @@ import {
   List,
   ListFilter,
   Lock,
+  LogOut,
   Plus,
   Search,
   Settings2,
@@ -47,15 +48,45 @@ function fields(note: Note): Models['NoteInput'] {
   return { title, content, kind, tags, backlog_id, column_id, archived, confirm_share: false }
 }
 
+function parseTags(value: string) {
+  const clean = value
+    .split(',')
+    .map((tag) =>
+      tag
+        .replace(/[\r\n\t]+/g, ' ')
+        .trim()
+        .replace(/^#+/, '')
+        .trim()
+        .toLowerCase(),
+    )
+    .filter(Boolean)
+  return [...new Set(clean)]
+}
+
+function fitTextarea(element: HTMLTextAreaElement | null, expand: boolean) {
+  if (!element) return
+  if (!expand) {
+    element.style.height = ''
+    return
+  }
+  if (element.clientWidth === 0) return
+  element.style.height = 'auto'
+  element.style.height = `${element.scrollHeight}px`
+}
+
 export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
   const { t } = useLocale()
-  const { notes, captures, openBacklog, openNote } = useWorkspace()
+  const { user, notes, captures, openBacklog, openNote, refresh, notify } = useWorkspace()
+  const navigate = useNavigate()
+  const leaveAction = useAction()
+  const [leavingId, setLeavingId] = useState<number | null>(null)
   const [board, showBoard] = useState(false)
   const [filters, toggleFilters] = useState(false)
   const [kind, setKind] = useState('')
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
   const inbox = mode === 'inbox'
+  const leaving = Boolean(backlog && leavingId === backlog.id)
   const titles = {
     inbox: t('Bandeja de entrada', 'Inbox'),
     all: t('Todas las notas', 'All notes'),
@@ -111,12 +142,36 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           </div>
         )}
         {backlog && backlog.role !== 'owner' && (
-          <span className="tag">
-            <UsersRound size={14} />
-            {backlog.role === 'editor' ? t('Editor', 'Editor') : t('Lector', 'Reader')}
-          </span>
+          <div className="actions">
+            <span className="tag">
+              <UsersRound size={14} />
+              {backlog.role === 'editor' ? t('Editor', 'Editor') : t('Lector', 'Reader')}
+            </span>
+            <button
+              type="button"
+              className={`quiet small${leaving ? ' danger' : ''}`}
+              disabled={leaveAction.pending}
+              onClick={() => {
+                if (!leaving) {
+                  setLeavingId(backlog.id)
+                  return
+                }
+                void leaveAction.run(async () => {
+                  await api(`/backlogs/${backlog.id}/members/${user.id}`, 'DELETE')
+                  setLeavingId(null)
+                  await refresh()
+                  navigate('/')
+                  notify(t('Has salido del backlog', 'Left backlog'))
+                })
+              }}
+            >
+              <LogOut size={15} />
+              {leaving ? t('Confirmar salida', 'Confirm leave') : t('Salir', 'Leave')}
+            </button>
+          </div>
         )}
       </div>
+      <Alert error={leaveAction.error} />
       {backlog?.description && <p className="subtitle">{backlog.description}</p>}
       {inbox && <CaptureBox />}
       <div className="list-bar">
@@ -442,11 +497,38 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
   const [destination, setDestination] = useState(current?.id ?? target.backlog?.id ?? suggestion?.id ?? null)
   const backlog = backlogs.find((b) => b.id === destination)
   const [column, setColumn] = useState(note?.column_id ?? target.column ?? backlog?.columns[0]?.id)
+  const [titleText, setTitleText] = useState(note?.title ?? original.split('\n')[0].slice(0, 100))
+  const [contentText, setContentText] = useState(note?.content ?? original)
+  const [tagsText, setTagsText] = useState(note?.tags.join(', ') ?? '')
   const [confirmed, confirm] = useState(false)
   const [discard, confirmDiscard] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  const titleRef = useRef<HTMLTextAreaElement>(null)
+  const contentRef = useRef<HTMLTextAreaElement>(null)
   const readonly = current?.role === 'reader' || Boolean(note?.backlog_id && !current)
   const sharing = Boolean(backlog?.shared && backlog.id !== note?.backlog_id)
+  const sharedTags = parseTags(tagsText)
   const canSave = !readonly && !action.pending && (!sharing || confirmed)
+
+  useLayoutEffect(() => {
+    fitTextarea(titleRef.current, sharing)
+    fitTextarea(contentRef.current, sharing)
+  }, [sharing, titleText, contentText])
+
+  useEffect(() => {
+    if (!sharing || !formRef.current) return
+    let lastWidth = 0
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0
+      if (width > 0 && Math.abs(width - lastWidth) > 1) {
+        lastWidth = width
+        fitTextarea(titleRef.current, true)
+        fitTextarea(contentRef.current, true)
+      }
+    })
+    observer.observe(formRef.current)
+    return () => observer.disconnect()
+  }, [sharing])
 
   async function finish(message: string) {
     await refresh()
@@ -457,10 +539,10 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
     if (!canSave) return
     const data = new FormData(form)
     const payload: Models['NewNote'] = {
-      title: String(data.get('title')).trim(),
-      content: String(data.get('content')).trim(),
+      title: titleText.trim(),
+      content: contentText.trim(),
       kind: kinds.find((k) => k === data.get('kind')) ?? 'idea',
-      tags: String(data.get('tags'))
+      tags: tagsText
         .split(',')
         .map((tag) => tag.trim())
         .filter(Boolean),
@@ -478,13 +560,15 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
   return (
     <Dialog title={note ? t('Nota', 'Note') : t('Nueva nota', 'New note')} onClose={close} wide>
       <form
-        className="stack note-editor"
+        ref={formRef}
+        className={`stack note-editor${sharing ? ' sharing' : ''}`}
         onSubmit={(event) => {
           event.preventDefault()
           submit(event.currentTarget)
         }}
       >
         <textarea
+          ref={titleRef}
           className="note-title"
           name="title"
           aria-label={t('Título', 'Title')}
@@ -493,9 +577,11 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
           required
           maxLength={200}
           readOnly={readonly}
-          defaultValue={note?.title ?? original.split('\n')[0].slice(0, 100)}
+          value={titleText}
+          onChange={(e) => setTitleText(e.target.value)}
         />
         <textarea
+          ref={contentRef}
           className="note-content"
           name="content"
           rows={5}
@@ -503,7 +589,8 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
           readOnly={readonly}
           placeholder={t('Añade detalles…', 'Add details…')}
           aria-label={t('Contenido', 'Content')}
-          defaultValue={note?.content ?? original}
+          value={contentText}
+          onChange={(e) => setContentText(e.target.value)}
         />
         <div className="pair">
           <label>
@@ -558,11 +645,21 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
             <input
               readOnly={readonly}
               name="tags"
-              defaultValue={note?.tags.join(', ')}
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
               placeholder={t('Separadas por comas', 'Comma separated')}
             />
           </label>
         </div>
+        {sharing && sharedTags.length > 0 && (
+          <div className="metadata share-tags" aria-label={t('Etiquetas a compartir', 'Tags to share')}>
+            {sharedTags.map((item) => (
+              <span className="tag" key={item}>
+                #{item}
+              </span>
+            ))}
+          </div>
+        )}
         {source && (
           <details className="source" open={Boolean(target.capture?.has_audio && !original)}>
             <summary>

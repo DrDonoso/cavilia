@@ -75,3 +75,27 @@ test('demo resets on reload, search includes tags and the history is readable', 
   await expect(page.getByText('A reading nook by the window')).toBeVisible()
   await expect(page.getByText('Sketch a map')).toHaveCount(0)
 })
+
+test('share confirmation reveals full multiline content and tags, and members can leave shared backlogs', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByText('Try natural inks for the covers').click()
+  const content = page.getByRole('textbox', { name: 'Content' })
+  await content.fill('Visible line\n\n\n\n\n\n\nHidden line below fold')
+  await page
+    .getByRole('textbox', { name: 'Tags' })
+    .fill('paper, color, trailing-tag-one, trailing-tag-two, trailing-tag-three')
+  expect(
+    await content.evaluate((el) => el.scrollHeight <= el.clientHeight + 2),
+  ).toBe(true)
+  const shareTags = page.getByLabel('Tags to share')
+  await expect(shareTags).toContainText('#trailing-tag-three')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('link', { name: /Weekend trips/ }).click()
+  await page.getByRole('button', { name: 'Leave', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirm leave', exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('link', { name: /Weekend trips/ })).toHaveCount(0)
+})
