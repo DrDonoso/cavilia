@@ -55,6 +55,7 @@ test('reviewing a suggested shared note needs confirmation and does not change i
 
 test('demo resets on reload, search includes tags and the history is readable', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByRole('navigation').getByRole('button', { name: /Search/ })).toBeVisible()
   await page.getByRole('textbox', { name: 'Write an idea' }).fill('Home: clean shelves #books;Sketch a map')
   await page.getByRole('button', { name: 'Send capture' }).click()
   await expect(page.getByText('Sketch a map')).toBeVisible()

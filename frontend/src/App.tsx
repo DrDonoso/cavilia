@@ -214,7 +214,7 @@ function Shell({
         </div>
         <nav>
           <button
-            className="nav-link"
+            className="nav-link desktop"
             onClick={() => {
               toggleNav(false)
               onSearch()

@@ -2,6 +2,15 @@ import { expect, test } from '@playwright/test'
 
 test.use({ locale: 'es-ES' })
 
+test('en móvil solo se muestra Buscar en la barra superior', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Buscar' })).toBeVisible()
+  await page.getByRole('button', { name: 'Abrir menú' }).tap()
+  const nav = page.getByRole('navigation')
+  await expect(nav).toBeVisible()
+  await expect(nav.getByRole('button', { name: /Buscar/ })).toBeHidden()
+})
+
 test('el menú de la barra lateral permite editar un backlog sin navegar', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Abrir menú' }).click()
