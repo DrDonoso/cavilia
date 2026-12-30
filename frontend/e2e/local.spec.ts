@@ -1,11 +1,15 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+
+const password = crypto.randomUUID()
+
+test.describe.configure({ mode: 'serial' })
 
 test('first run, capture retry, manual filing, recording and local sign-in', async ({ page }) => {
   await page.goto('/')
   await page.getByPlaceholder('Your name').fill('Review User')
   await page.getByPlaceholder('your.username').fill('review')
   await page.getByRole('button', { name: 'Continue' }).click()
-  const password = crypto.randomUUID()
   await page.locator('[name=password]').fill(password)
   await page.locator('[name=confirm]').fill(password)
   await page.getByRole('button', { name: 'Create account' }).click()
@@ -101,4 +105,29 @@ test('first run, capture retry, manual filing, recording and local sign-in', asy
   await page.keyboard.press('Escape')
   await page.getByRole('link', { name: 'Originals' }).click()
   await expect(page.getByText('Your captures will appear here.')).toBeVisible()
+})
+
+test('every supported audio format can be sent and played back', async ({ request }) => {
+  const headers = { 'X-Cavilia': '1' }
+  const login = await request.post('/api/auth/login', {
+    headers,
+    data: { username: 'review', password },
+  })
+  expect(login.status()).toBe(200)
+  for (const [extension, type] of Object.entries({
+    m4a: 'audio/mp4',
+    webm: 'audio/webm',
+    wav: 'audio/wav',
+    mp3: 'audio/mpeg',
+    ogg: 'audio/ogg',
+    flac: 'audio/flac',
+  })) {
+    const data = readFileSync(new URL(`audio/sample.${extension}`, import.meta.url))
+    const sent = await request.post(`/api/captures/audio/${crypto.randomUUID()}`, { headers, data })
+    expect(sent.status(), extension).toBe(201)
+    const { id } = await sent.json()
+    const played = await request.get(`/api/captures/${id}/audio`)
+    expect(played.headers()['content-type']).toBe(type)
+    expect(await played.body()).toEqual(data)
+  }
 })

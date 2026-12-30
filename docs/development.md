@@ -60,7 +60,9 @@ npm run test:e2e
 npm run screenshots
 ```
 
-The default browser suite uses the static demo. For the real first-run and recording test, serve the production build on `127.0.0.1:7782` with an empty **test-only** database, optional services disabled and no real data. Set `CAVILIA_E2E=1` and run `npm run test:e2e -- --project=local`. This creates a test administrator, backlog and recording using a simulated microphone. Never point it at the review or production installation.
+The default browser suite uses the static demo. For the real first-run and recording test, serve the production build on `127.0.0.1:7782` with an empty **test-only** database, optional services disabled and no real data. Set `CAVILIA_E2E=1` and run `npm run test:e2e -- --project=local`. This creates a test administrator, backlog and recording using a simulated microphone, then uploads a sample of every supported audio format. Never point it at the review or production installation.
+
+The Docker image doesn't include the `ffmpeg` command. It has only `ffprobe`, compiled in the `Dockerfile` from Debian's source with the parts needed to identify audio. The backend tests use the full FFmpeg installed on your machine or CI runner, so run the browser test above against the image after changing how audio is inspected.
 
 `npm run icons` rasterizes the original `public/cavilia.svg`. `npm run screenshots` starts its own loopback preview of `dist-demo` and updates `docs/screenshots` using only synthetic data.
 
@@ -80,5 +82,7 @@ For a user-visible change add `frontend/src/whatsNew/notes/YYYY-MM-DD-short-slug
 Types are `new`, `improved` and `fixed`. Audiences are `all` and `admin`. The filename is the stable read identifier. Don't rename published entries. On first use, visible identifiers are recorded silently. Closing the updates dialog unions the displayed identifiers with those already read across devices.
 
 CI runs for pull requests to `main`, on demand and as a reusable workflow. Configure `DOCKER_USERNAME` and `DOCKER_PASSWORD` as repository Actions secrets. Use a Docker Hub access token with push access to `drdonoso/cavilia` for `DOCKER_PASSWORD`. A qualifying push to `main` or manual run on `main` runs CI before publishing `linux/amd64` and `linux/arm64` images. The publishing job is restricted to the upstream repository.
+
+Pull requests build and test only the amd64 image. Releases and manual CI runs also build and test arm64 on a native runner. Each architecture has its own GitHub Actions cache scope. The publishing job assembles both images from those tested layers instead of building them again.
 
 Tags are UTC `YYYYMMDD`, then `.02`, `.03` and so on. The identical tag is embedded in the image and used for the GitHub Release. `scripts/release.py` collects new English entries since the previous tag; GitHub adds generated change notes. Publishing does not update a server or deploy the Cloudflare demo.
