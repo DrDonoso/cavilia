@@ -32,7 +32,7 @@ from cavilia.accounts import (
 from cavilia.backlogs import confirm_sharing, owned, set_member
 from cavilia.config import settings
 from cavilia.db import DB
-from cavilia.models import Grant, Invitation, Locale, User, now
+from cavilia.models import Backlog, Grant, Invitation, Locale, User, now
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -175,10 +175,21 @@ async def revoke(invite_id: int, db: DB, admin: Admin) -> None:
     await db.commit()
 
 
-async def valid_invitation(db: AsyncSession, token_hash: str) -> Invitation:
-    invite = await db.scalar(
-        select(Invitation).where(Invitation.digest == token_hash).with_for_update()
-    )
+async def valid_invitation(
+    db: AsyncSession, token_hash: str, *, accepting: bool = False
+) -> Invitation:
+    query = select(Invitation).where(Invitation.digest == token_hash)
+    if accepting:
+        # Deletion locks the backlog before pruning grants. Re-read the invitation after waiting.
+        grants = await db.scalar(query.with_only_columns(Invitation.grants))
+        if grants:
+            await db.execute(
+                select(Backlog.id)
+                .where(Backlog.id.in_([g["backlog_id"] for g in grants]))
+                .order_by(Backlog.id)
+                .with_for_update()
+            )
+    invite = await db.scalar(query.with_for_update())
     if not invite or not invite.sent or invite.expires_at <= now():
         raise HTTPException(400, "invalid_invitation")
     return invite
@@ -195,7 +206,7 @@ async def accept_grants(db: AsyncSession, invite: Invitation, user: User) -> Non
 
 @router.post("/auth/accept", status_code=201)
 async def accept(data: AcceptInput, db: DB, response: Response) -> Account:
-    invite = await valid_invitation(db, digest(data.token))
+    invite = await valid_invitation(db, digest(data.token), accepting=True)
     user = await create_local(db, data, email=invite.email)
     await accept_grants(db, invite, user)
     return await establish_session(db, user, response)
@@ -286,7 +297,7 @@ async def google_callback(request: Request, db: DB) -> RedirectResponse:
             await db.commit()
             return RedirectResponse("/settings?linked=1")
         if flow["intent"] == "invite":
-            invitation = await valid_invitation(db, flow["invite"])
+            invitation = await valid_invitation(db, flow["invite"], accepting=True)
             if email != invitation.email:
                 return RedirectResponse("/?auth_error=email_mismatch")
             user = User(

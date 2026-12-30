@@ -654,16 +654,16 @@ function useNoteMenu(note: Note, onOpen?: () => void, moves?: CardActions) {
             }),
         }
       : undefined
-  const filing: RowAction | undefined =
-    backlog && backlog.role !== 'reader'
-      ? {
-          label: note.archived ? t.note.restore : t.note.archive,
-          releaseLabel: note.archived ? t.swipe.restore : t.swipe.archive,
-          icon: note.archived ? <ArchiveRestore /> : <Archive />,
-          tone: note.archived ? 'positive' : 'archive',
-          onClick: () => archive(note),
-        }
-      : undefined
+  const canFile = backlog ? backlog.role !== 'reader' : proposal && note.archived
+  const filing: RowAction | undefined = canFile
+    ? {
+        label: note.archived ? t.note.restore : t.note.archive,
+        releaseLabel: note.archived ? t.swipe.restore : t.swipe.archive,
+        icon: note.archived ? <ArchiveRestore /> : <Archive />,
+        tone: note.archived ? 'positive' : 'archive',
+        onClick: () => archive(note),
+      }
+    : undefined
   const removal: RowAction | undefined = proposal
     ? {
         label: t.note.discard,
@@ -1176,7 +1176,7 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
         <div className="actions wrap">
           {!readonly && note && (
             <>
-              {note.backlog_id ? (
+              {note.backlog_id || note.archived ? (
                 <button
                   type="button"
                   className="quiet small"

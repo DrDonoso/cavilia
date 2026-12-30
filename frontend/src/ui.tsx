@@ -84,22 +84,28 @@ export function Dialog({
   onClose,
   children,
   wide = false,
+  focusInput = true,
 }: {
   title: string
   onClose: () => void
   children: ReactNode
   wide?: boolean
+  focusInput?: boolean
 }) {
   const { t } = useLocale()
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
-    dialog
-      .querySelector<HTMLElement>('input[type=search], .note-title, input[name=title], .capture-box textarea')
-      ?.focus()
+    if (focusInput) {
+      dialog
+        .querySelector<HTMLElement>(
+          'input[type=search], .note-title, input[name=title], .capture-box textarea',
+        )
+        ?.focus()
+    }
     return () => dialog.close()
-  }, [])
+  }, [focusInput])
   return createPortal(
     <dialog
       ref={ref}

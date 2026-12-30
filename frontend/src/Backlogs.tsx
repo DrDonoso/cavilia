@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { NavLink, useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Check, Ellipsis, Plus, UsersRound, X } from 'lucide-react'
+import { NavLink, useMatch, useNavigate } from 'react-router-dom'
+import { ArrowDown, ArrowUp, Check, Ellipsis, Pencil, Plus, Trash2, UsersRound, X } from 'lucide-react'
 import { api, clientId, type Backlog, type Column, type Models } from './api/client'
 import { useBacklogDrag } from './backlogDrag'
-import { ContextPanel, useContextMenu } from './ContextMenu'
+import { ActionMenu, isMobileLayout, useContextMenu } from './ContextMenu'
 import type { DragPress } from './drag'
 import { columnName, useLocale } from './locale'
-import { Alert, CheckRow, Dialog, Loading, useAction } from './ui'
+import { Alert, CheckRow, ConfirmDelete, Dialog, Loading, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
 const tabs = ['details', 'columns', 'members'] as const
@@ -65,9 +65,16 @@ export function BacklogLink({
   offset?: number
 }) {
   const { t } = useLocale()
+  const { openBacklog } = useWorkspace()
   const owner = backlog.role === 'owner'
-  const label = t.backlog.edit(backlog.title)
+  const label = t.backlog.actions(backlog.title)
   const menu = useContextMenu(owner)
+  const [deleting, setDeleting] = useState(false)
+
+  function open(tab: Tab) {
+    onOpen?.()
+    openBacklog(backlog, tab)
+  }
 
   return (
     <div className={`backlog-row${offset === undefined ? '' : ' moving'}`}>
@@ -97,7 +104,7 @@ export function BacklogLink({
         <button
           className="icon backlog-options"
           aria-label={label}
-          title={t.backlog.editAppearance}
+          title={label}
           aria-haspopup="dialog"
           aria-expanded={Boolean(menu.anchor)}
           onClick={(event) => menu.openBelow(event.currentTarget)}
@@ -105,10 +112,49 @@ export function BacklogLink({
           <Ellipsis />
         </button>
       )}
-      <ContextPanel menu={menu} label={label}>
-        <Details backlog={backlog} compact close={menu.close} />
-      </ContextPanel>
+      <ActionMenu menu={menu} label={label}>
+        <button onClick={() => open('details')}>
+          <Pencil />
+          {t.backlog.edit}
+        </button>
+        <button onClick={() => open('members')}>
+          <UsersRound />
+          {t.backlog.share}
+        </button>
+        <button className="danger" onClick={() => setDeleting(true)}>
+          <Trash2 />
+          {t.backlog.delete}
+        </button>
+      </ActionMenu>
+      {owner && deleting && <DeleteBacklog backlog={backlog} close={() => setDeleting(false)} />}
     </div>
+  )
+}
+
+function DeleteBacklog({ backlog, close }: { backlog: Backlog; close: () => void }) {
+  const { t } = useLocale()
+  const { refresh, notify } = useWorkspace()
+  const current = useMatch(`/b/${backlog.id}`)
+  const navigate = useNavigate()
+  const action = useAction()
+  return (
+    <ConfirmDelete
+      title={t.backlog.deleteTitle}
+      item={backlog.title}
+      action={action}
+      onClose={close}
+      onConfirm={() =>
+        action.run(async () => {
+          await api(`/backlogs/${backlog.id}`, 'DELETE')
+          if (current) navigate('/', { replace: true })
+          await refresh()
+          close()
+          notify(t.backlog.deleted)
+        })
+      }
+    >
+      <p>{t.backlog.deleteWarning}</p>
+    </ConfirmDelete>
   )
 }
 
@@ -126,7 +172,11 @@ export function BacklogDialog({
   const [active, setActive] = useState(tab)
   const fresh = backlogs.find((b) => b.id === backlog?.id)
   return (
-    <Dialog title={backlog?.title ?? t.backlog.new} onClose={close}>
+    <Dialog
+      title={backlog?.title ?? t.backlog.new}
+      onClose={close}
+      focusInput={!backlog || !isMobileLayout()}
+    >
       {backlog && (
         <div className="tabs form-tabs">
           {tabs.map((key) => (
@@ -149,15 +199,7 @@ export function BacklogDialog({
   )
 }
 
-function Details({
-  backlog,
-  close,
-  compact = false,
-}: {
-  backlog?: Backlog
-  close: () => void
-  compact?: boolean
-}) {
+function Details({ backlog, close }: { backlog?: Backlog; close: () => void }) {
   const { t } = useLocale()
   const { refresh, notify } = useWorkspace()
   const navigate = useNavigate()
@@ -175,7 +217,7 @@ function Details({
             backlog ? 'PUT' : 'POST',
             {
               title: String(data.get('title')).trim(),
-              description: data.get('description') ?? backlog?.description,
+              description: String(data.get('description')),
               color,
             },
           )
@@ -192,7 +234,6 @@ function Details({
           name="title"
           required
           pattern=".*\S.*"
-          autoFocus
           maxLength={80}
           defaultValue={backlog?.title}
           placeholder={t.backlog.nameHint}
@@ -213,19 +254,17 @@ function Details({
           </button>
         ))}
       </div>
-      {!compact && (
-        <label>
-          {t.backlog.description}
-          <textarea
-            rows={4}
-            name="description"
-            defaultValue={backlog?.description}
-            maxLength={1000}
-            placeholder={t.backlog.descriptionHint}
-          />
-          <small>{t.backlog.descriptionHelp}</small>
-        </label>
-      )}
+      <label>
+        {t.backlog.description}
+        <textarea
+          rows={4}
+          name="description"
+          defaultValue={backlog?.description}
+          maxLength={1000}
+          placeholder={t.backlog.descriptionHint}
+        />
+        <small>{t.backlog.descriptionHelp}</small>
+      </label>
       <Alert error={action.error} />
       <div className="actions end">
         <button type="button" className="secondary" onClick={close}>

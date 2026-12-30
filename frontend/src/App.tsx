@@ -25,6 +25,7 @@ import { CaptureBox, Originals } from './Capture'
 import { Library, NoteEditor, SearchDialog } from './Library'
 import { BacklogDialog, BacklogList } from './Backlogs'
 import { Onboarding } from './Onboarding'
+import { PullToRefresh } from './PullToRefresh'
 import { Administration, Settings } from './Settings'
 import { WhatsNew } from './whatsNew/WhatsNew'
 
@@ -50,7 +51,12 @@ export function App() {
           <Loading />
         )
       ) : session.data.user ? (
-        <Workspace key={session.data.user.id} user={session.data.user} status={session.data} />
+        <Workspace
+          key={session.data.user.id}
+          user={session.data.user}
+          status={session.data}
+          sessionError={session.isError}
+        />
       ) : (
         <Auth
           status={session.data}
@@ -76,7 +82,7 @@ function LoadError({ retry }: { retry: () => void }) {
   )
 }
 
-function Workspace({ status, user }: { status: Status; user: Account }) {
+function Workspace({ status, user, sessionError }: { status: Status; user: Account; sessionError: boolean }) {
   const [capture, showCapture] = useState(false)
   const [search, showSearch] = useState(false)
   const [note, setNote] = useState<EditorTarget | null>(null)
@@ -137,7 +143,11 @@ function Workspace({ status, user }: { status: Status; user: Account }) {
         openBacklog: (backlog, tab) => setEditor({ backlog, tab }),
       }}
     >
-      <Shell onSearch={() => showSearch(true)} onCapture={() => showCapture(true)} offline={data.isError} />
+      <Shell
+        onSearch={() => showSearch(true)}
+        onCapture={() => showCapture(true)}
+        offline={data.isError || sessionError}
+      />
       {note && <NoteEditor target={note} close={() => setNote(null)} />}
       {editor && <BacklogDialog {...editor} close={() => setEditor(null)} />}
       {capture && <QuickCapture close={() => showCapture(false)} />}
@@ -171,6 +181,7 @@ function Shell({
   const navigate = useNavigate()
   const client = useQueryClient()
   const action = useAction()
+  const pageRoot = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLElement>(null)
   const [guide, showGuide] = useState(false)
   const requestedGuide = useRef(false)
@@ -320,7 +331,7 @@ function Shell({
           <WhatsNew defer={inbox && (guide || startGuide.pending)} />
         </div>
       </aside>
-      <div className="page">
+      <div className="page" ref={pageRoot}>
         <header className="topbar">
           <button className="icon mobile" aria-label={t.nav.openMenu} onClick={() => toggleNav(true)}>
             <Menu />
@@ -345,6 +356,7 @@ function Shell({
             <Plus />
             {t.capture.open}
           </button>
+          <PullToRefresh page={pageRoot} />
         </header>
         <main className="content" ref={content}>
           <Alert error={loadError || (inbox && startGuide.error ? 'guide_unavailable' : null)} />

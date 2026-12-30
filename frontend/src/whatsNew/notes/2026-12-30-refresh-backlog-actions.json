@@ -1,0 +1,20 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "es": {
+    "title": "Desliza para actualizar y gestiona tus backlogs",
+    "body": "En móvil, desliza hacia abajo desde el inicio de la página para ver los cambios sin perder lo que estás escribiendo. Pulsa ⋯ en un backlog propio para editar su descripción, compartirlo o eliminarlo sin que se abra el teclado. Al eliminarlo, cada autor conserva sus notas en privado."
+  },
+  "en": {
+    "title": "Pull to refresh and manage your backlogs",
+    "body": "On mobile, pull down at the top of the page to see changes without losing your draft. Tap ⋯ on a backlog you own to edit its description, share it or delete it without the keyboard covering the menu. If you delete a backlog, each author keeps their notes privately."
+  },
+  "de": {
+    "title": "Zum Aktualisieren ziehen und Backlogs verwalten",
+    "body": "Ziehe auf deinem Mobilgerät am Seitenanfang nach unten, um Änderungen zu sehen, ohne deinen Entwurf zu verlieren. Tippe bei einem eigenen Backlog auf ⋯, um die Beschreibung zu bearbeiten, das Backlog zu teilen oder es zu löschen. Die Tastatur verdeckt das Menü nicht mehr. Nach dem Löschen bleiben die eigenen Notizen für alle privat erhalten."
+  },
+  "fr": {
+    "title": "Tirez pour actualiser et gérez vos backlogs",
+    "body": "Sur mobile, tirez vers le bas en haut de la page pour voir les changements sans perdre votre brouillon. Appuyez sur ⋯ sur l’un de vos backlogs pour modifier sa description, le partager ou le supprimer sans que le clavier masque le menu. En cas de suppression, chaque auteur conserve ses notes en privé."
+  }
+}

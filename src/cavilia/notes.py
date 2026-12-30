@@ -270,7 +270,9 @@ async def move_card(note_id: int, data: CardMove, db: DB, user: Current) -> None
 
 @router.post("/{note_id}/review", status_code=204)
 async def mark_reviewed(note_id: int, db: DB, user: Current) -> None:
-    note = await db.scalar(select(Note).where(Note.id == note_id, note_access(user.id)))
+    note = await db.scalar(
+        select(Note).where(Note.id == note_id, note_access(user.id)).with_for_update(of=Note)
+    )
     if not note:
         raise HTTPException(404, "not_found")
     if not note.backlog_id:

@@ -17,6 +17,11 @@ export const fr: Messages = {
     startupFailed: 'Impossible de démarrer Cavilia. Ouvrez l’application via HTTPS ou sur localhost.',
     backlog: 'Backlog',
   },
+  refresh: {
+    pull: 'Tirez vers le bas pour actualiser',
+    release: 'Relâchez pour actualiser',
+    updating: 'Actualisation…',
+  },
   capture: {
     quick: 'Capture rapide',
     open: 'Capturer',
@@ -77,9 +82,14 @@ export const fr: Messages = {
   backlog: {
     new: 'Nouveau backlog',
     create: 'Créer un backlog',
-    edit: (title) => `Modifier ${title}`,
+    actions: (title) => `Actions pour ${title}`,
+    edit: 'Modifier',
+    delete: 'Supprimer',
+    deleteTitle: 'Supprimer le backlog',
+    deleteWarning:
+      'Vous supprimerez définitivement ce backlog pour tout le monde. Les notes actives retourneront dans la boîte de réception privée de leur auteur et les notes archivées resteront dans ses archives privées. Les originaux seront conservés.',
+    deleted: 'Backlog supprimé',
     shared: 'Partagé',
-    editAppearance: 'Modifier le nom et la couleur',
     details: 'Détails',
     columns: 'Colonnes',
     members: 'Membres',

@@ -30,6 +30,10 @@ Migration `0006` leaves existing accounts out of automatic onboarding. For new a
 
 `GET /api/backlogs` applies the account's saved order only to currently visible backlogs, then appends unranked ones by ID. `PUT /api/backlogs/order` takes `{"ids": [...]}` with every visible backlog exactly once, including read-only memberships. If the set has changed, the client refreshes the list after a 409. Reordering never edits a backlog or its members.
 
+`DELETE /api/backlogs/{id}` returns 204 for the owner and 404 for other accounts or missing backlogs. In one transaction it removes memberships, saved views and only the deleted grant from pending invitations. Assigned notes become private to their respective authors, without column, board position or reviews. Active notes reappear in each author's inbox; archived notes remain archived. Suggestions for the deleted backlog are cleared. Original captures and their links are unchanged. Invitation acceptance locks the affected backlogs in ID order before locking the invitation, so deletion can safely prune grants.
+
+Pulling down from the top of a mobile page refetches the active workspace, session and administration queries. It doesn't reload the document, reset draft filters, or replace background polling. The gesture's loading indicator is independent of periodic refreshes.
+
 Each backlog's `saved_view` belongs to the current account, including readers. `PUT /api/backlogs/{id}/view` replaces it; `DELETE` removes it. Migration `0007` converts an earlier `kind` or `tag` to a single selection and nulls to empty lists, with `kind_mode` set to `include` and no status restriction. Example request:
 
 ```json

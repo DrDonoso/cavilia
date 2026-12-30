@@ -290,7 +290,8 @@ export interface paths {
         /** Edit Backlog */
         put: operations["edit_backlog_api_backlogs__backlog_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Backlog */
+        delete: operations["delete_backlog_api_backlogs__backlog_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1798,6 +1799,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BacklogView"];
                 };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorMessage"];
+                };
+            };
+        };
+    };
+    delete_backlog_api_backlogs__backlog_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backlog_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Content */
             422: {

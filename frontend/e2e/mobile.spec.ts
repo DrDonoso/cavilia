@@ -131,15 +131,20 @@ async function pointIn(link: Locator, fromRight = false) {
   }, fromRight)
 }
 
-async function touchOn(link: Locator, browserName: string) {
+async function touchOn(link: Locator, browserName: string, touchEvents = false) {
   const page = link.page()
   const session = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
   return async (step: 'down' | 'move' | 'up' | 'cancel', point: { x: number; y: number }) => {
+    const types = { down: 'touchStart', move: 'touchMove', up: 'touchEnd', cancel: 'touchCancel' } as const
+    const ended = step === 'up' || step === 'cancel'
     if (session) {
-      const types = { down: 'touchStart', move: 'touchMove', up: 'touchEnd', cancel: 'touchCancel' } as const
       await session.send('Input.dispatchTouchEvent', {
         type: types[step],
-        touchPoints: step === 'up' || step === 'cancel' ? [] : [point],
+        touchPoints: ended ? [] : [point],
+      })
+    } else if (touchEvents) {
+      await link.dispatchEvent(types[step].toLowerCase(), {
+        touches: ended ? [] : [{ identifier: 1, clientX: point.x, clientY: point.y }],
       })
     } else {
       await link.dispatchEvent(`pointer${step}`, {
@@ -164,10 +169,148 @@ async function swipe(row: Locator, browserName: string, distance: number) {
   await finger('up', end)
 }
 
-async function navigate(page: Page, name: string) {
+async function navigate(page: Page, name: string | RegExp) {
   await page.getByRole('button', { name: 'Abrir menú' }).tap()
   await page.getByRole('link', { name, exact: true }).tap()
 }
+
+async function startPull(target: Locator, browserName: string) {
+  const finger = await touchOn(target, browserName, true)
+  const start = await pointIn(target)
+  await finger('down', start)
+  return (step: 'move' | 'up' | 'cancel', distance = 110) => finger(step, { ...start, y: start.y + distance })
+}
+
+test('pulling from the top refreshes changes on release and keeps the draft', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/')
+  const draft = page.getByRole('textbox', { name: 'Escribir una idea' })
+  await draft.fill('Sin enviar')
+  const heading = page.getByRole('heading', { level: 1 })
+  await heading.tap()
+  await page.evaluate(async () => {
+    const note = {
+      title: 'New elsewhere',
+      content: '',
+      kind: 'idea',
+      tags: [],
+      backlog_id: null,
+      archived: false,
+    }
+    const response = await fetch('/api/notes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Cavilia': '1' },
+      body: JSON.stringify(note),
+    })
+    if (!response.ok) throw new Error('Failed to change demo data')
+    // The demo service worker handles fetches before Playwright routing.
+    const resume = new Promise<void>((resolve) =>
+      window.addEventListener('resume-notes', () => resolve(), { once: true }),
+    )
+    const original = window.fetch
+    window.fetch = async (...args) => {
+      if (args[0] === '/api/notes') {
+        window.fetch = original
+        await resume
+      }
+      return original(...args)
+    }
+  })
+  const indicator = page.getByRole('banner').getByRole('status')
+  const position = await pointIn(heading)
+  const pull = await startPull(heading, browserName)
+  await pull('move', 40)
+  await expect(indicator).toContainText('Desliza')
+  await pull('move')
+  await expect(indicator).toHaveText('Suelta para actualizar')
+  expect(await pointIn(heading)).toEqual(position)
+  await pull('up')
+  await expect(indicator).toHaveText('Actualizando…')
+  await expect(indicator).toBeInViewport({ ratio: 1 })
+  expect(
+    await indicator.evaluate(
+      (el) => el.getBoundingClientRect().top >= el.closest('header')!.getBoundingClientRect().bottom,
+    ),
+  ).toBe(true)
+  await expect(page.getByText('New elsewhere')).toHaveCount(0)
+  await page.evaluate(() => window.dispatchEvent(new Event('resume-notes')))
+  await expect(page.getByText('New elsewhere')).toBeVisible()
+  await expect(indicator).toHaveCount(0)
+  await expect(draft).toHaveValue('Sin enviar')
+})
+
+test('short, cancelled and scrolled pulls do not refresh; a failed refresh can be retried', async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 360, height: 520 })
+  await page.goto('/notes')
+  const heading = page.getByRole('heading', { level: 1 })
+  const indicator = page.getByRole('banner').getByRole('status')
+  const rows = page.locator('.note-row')
+  await expect(rows.first()).toBeVisible()
+  const count = await rows.count()
+  await page.evaluate(() => {
+    const original = window.fetch
+    window.fetch = async (...args) => {
+      if (args[0] === '/api/notes') {
+        window.fetch = original
+        return new Response(null, { status: 503 })
+      }
+      return original(...args)
+    }
+  })
+  const short = await startPull(heading, browserName)
+  await short('move')
+  await short('move', 34)
+  await short('up', 34)
+  await expect(indicator).toHaveCount(0)
+  const cancelled = await startPull(heading, browserName)
+  await cancelled('move')
+  await cancelled('cancel')
+  await expect(indicator).toHaveCount(0)
+  await page.evaluate(() => window.scrollTo(0, 190))
+  const scrolled = await startPull(rows.nth(4), browserName)
+  await scrolled('move')
+  await expect(indicator).toHaveCount(0)
+  await scrolled('up')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  for (const errors of [1, 0]) {
+    const pull = await startPull(heading, browserName)
+    await pull('move')
+    await pull('up')
+    await expect(page.getByRole('alert')).toHaveCount(errors)
+    await expect(indicator).toHaveCount(0)
+    await expect(rows).toHaveCount(count)
+  }
+})
+
+test('pulling also refreshes Settings and Administration data', async ({ page, browserName }) => {
+  for (const path of ['/settings', '/admin']) {
+    await page.goto(path)
+    const quota = page.locator('.quota-summary').first()
+    await expect(quota).toBeVisible()
+    await page.evaluate(async () => {
+      const response = await fetch('/api/admin/users/1/ai-quota', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Cavilia': '1' },
+        body: JSON.stringify({ classification_limit_usd: null, transcription_limit_minutes: 42 }),
+      })
+      if (!response.ok) throw new Error('Failed to update demo quota')
+    })
+    await expect(quota).not.toContainText('42 min')
+    const pull = await startPull(page.getByRole('heading', { level: 1 }), browserName)
+    await pull('move')
+    const invites = path === '/admin' && page.waitForRequest('**/api/admin/invitations')
+    await pull('up')
+    if (invites) await invites
+    await expect(quota).toContainText('42 min')
+  }
+})
 
 test('el gesto del tick solo marca la nota al soltar y no la mueve de columna', async ({
   page,
@@ -433,7 +576,10 @@ test('filtrar, ordenar y guardar vista caben en una pantalla estrecha', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test('arrastrar un backlog lo mueve y soltar sin mover abre la edición', async ({ page, browserName }) => {
+test('dragging reorders backlogs and releasing a long press opens actions without a keyboard', async ({
+  page,
+  browserName,
+}) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Abrir menú' }).tap()
   const nav = page.getByRole('navigation')
@@ -457,9 +603,11 @@ test('arrastrar un backlog lo mueve y soltar sin mover abre la edición', async 
   await expect(nav.locator('.moving')).toHaveText('Casa')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await finger('up', end)
-  const edit = page.getByRole('dialog', { name: 'Editar Casa' })
-  await expect(edit).toBeVisible()
-  await edit.getByRole('button', { name: 'Cancelar' }).tap()
+  const menu = page.getByRole('dialog', { name: 'Acciones de Casa' })
+  await expect(menu.getByRole('button')).toHaveText(['Editar', 'Compartir', 'Eliminar'])
+  await expect(menu.getByRole('textbox')).toHaveCount(0)
+  await expect(page.locator('input:focus, textarea:focus')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await home.tap()
   await expect(page).toHaveURL('/b/1')
 })
@@ -499,18 +647,52 @@ test('el borde desplaza la lista al arrastrar y deslizar sin esperar no reordena
   await expect(page).toHaveURL('/')
 })
 
-test('el menú de la barra lateral permite editar un backlog sin navegar', async ({ page }) => {
+test('the ellipsis opens a sheet, then details or members without focusing an input', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Abrir menú' }).click()
-  await page.getByRole('button', { name: 'Editar Casa' }).tap()
-  const menu = page.getByRole('dialog', { name: 'Editar Casa' })
+  await page.getByRole('button', { name: 'Acciones de Casa' }).tap()
+  const menu = page.getByRole('dialog', { name: 'Acciones de Casa' })
   await expect(menu).toBeInViewport({ ratio: 1 })
-  await menu.getByRole('textbox', { name: 'Nombre del backlog' }).fill('Jardín')
-  await menu.getByRole('button', { name: 'Rosa' }).tap()
-  await menu.getByRole('button', { name: 'Guardar' }).tap()
+  await expect(menu.getByRole('button')).toHaveText(['Editar', 'Compartir', 'Eliminar'])
+  await expect(page.locator('input:focus, textarea:focus')).toHaveCount(0)
+  await menu.getByRole('button', { name: 'Editar' }).tap()
+  const details = page.getByRole('dialog', { name: 'Casa', exact: true })
+  await expect(details.getByRole('button', { name: 'Detalles' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('input:focus, textarea:focus')).toHaveCount(0)
+  await details.getByRole('textbox', { name: 'Nombre del backlog' }).fill('Jardín')
+  await details.getByRole('textbox', { name: /Descripción/ }).fill('Semillas y herramientas')
+  await details.getByRole('button', { name: 'Rosa' }).tap()
+  await details.getByRole('button', { name: 'Guardar' }).tap()
   await expect(page.getByRole('link', { name: 'Jardín' }).locator('.space-dot')).toHaveClass(/rose/)
-  await expect(page.getByRole('button', { name: 'Editar Escapadas' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Acciones de Escapadas' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Acciones de Jardín' }).tap()
+  await page.getByRole('dialog').getByRole('button', { name: 'Compartir' }).tap()
+  await expect(page.getByRole('button', { name: 'Miembros' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('checkbox')).toBeVisible()
+  await expect(page.locator('input:focus, textarea:focus')).toHaveCount(0)
   await expect(page).toHaveURL('/')
+})
+
+test('deleting a different backlog keeps the open view and archived notes can be restored', async ({
+  page,
+}) => {
+  await page.goto('/b/1')
+  await page.getByRole('button', { name: 'Abrir menú' }).tap()
+  await page.getByRole('button', { name: 'Acciones de Lecturas' }).tap()
+  await page.getByRole('dialog').getByRole('button', { name: 'Eliminar' }).tap()
+  const confirm = page.getByRole('dialog', { name: 'Eliminar backlog' })
+  await expect(confirm).toContainText('Lecturas')
+  await confirm.getByRole('button', { name: 'Eliminar backlog' }).tap()
+  await expect(confirm).toHaveCount(0)
+  await expect(page).toHaveURL('/b/1')
+  await page.getByRole('link', { name: 'Archivo' }).tap()
+  const atlas = page.locator('.note-row').filter({ hasText: 'Devolver el atlas' })
+  await expect(atlas).toContainText('Sin asignar')
+  await atlas.getByRole('button').tap()
+  await page.getByRole('button', { name: 'Restaurar' }).tap()
+  await expect(atlas).toHaveCount(0)
+  await navigate(page, /^Bandeja\b/)
+  await expect(atlas).toBeVisible()
 })
 
 test('capturar y usar el tablero sin arrastrar en móvil', async ({ page }) => {

@@ -2,8 +2,8 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
-from sqlalchemy import Select, and_, delete, exists, or_, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Select, and_, cast, delete, exists, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cavilia.accounts import Current, Username
@@ -12,11 +12,13 @@ from cavilia.models import (
     Backlog,
     BacklogPreference,
     Column,
+    Invitation,
     Kind,
     KindMode,
     Member,
     MemberRole,
     Note,
+    Review,
     Role,
     SortDirection,
     SortField,
@@ -221,6 +223,41 @@ async def edit_backlog(backlog_id: int, data: BacklogInput, db: DB, user: Curren
     backlog.color = data.color
     await db.commit()
     return view(backlog, "owner", await db.get(BacklogPreference, (user.id, backlog_id)))
+
+
+@router.delete("/{backlog_id}", status_code=204)
+async def delete_backlog(backlog_id: int, db: DB, user: Current) -> None:
+    backlog = await owned(db, user.id, backlog_id)
+    if backlog.shared:
+        invitations = await db.scalars(
+            select(Invitation)
+            .where(
+                Invitation.creator_id == user.id,
+                cast(Invitation.grants, JSONB).contains([{"backlog_id": backlog_id}]),
+            )
+            .order_by(Invitation.id)
+            .with_for_update()
+        )
+        for invite in invitations:
+            invite.grants = [g for g in invite.grants if g["backlog_id"] != backlog_id]
+        await db.execute(delete(Member).where(Member.backlog_id == backlog_id))
+
+    # Finish any concurrent review before clearing reviews for the authors' private inboxes.
+    assigned = select(Note.id).where(Note.backlog_id == backlog_id)
+    await db.execute(assigned.with_for_update())
+    await db.execute(delete(Review).where(Review.note_id.in_(assigned)))
+    await db.execute(
+        update(Note)
+        .where(Note.backlog_id == backlog_id)
+        .values(backlog_id=None, column_id=None, board_position=None, updated_at=Note.updated_at)
+    )
+    await db.execute(
+        update(Note)
+        .where(Note.suggested_backlog_id == backlog_id)
+        .values(suggested_backlog_id=None, updated_at=Note.updated_at)
+    )
+    await db.delete(backlog)
+    await db.commit()
 
 
 @router.put("/{backlog_id}/columns")
