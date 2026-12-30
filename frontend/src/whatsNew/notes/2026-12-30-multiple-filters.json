@@ -1,0 +1,20 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "es": {
+    "title": "Combina estados, tipos y etiquetas",
+    "body": "Incluye o excluye varios tipos de nota y marca etiquetas para ver las notas que tengan al menos una de ellas. En cada backlog también puedes elegir varios estados, mostrar solo esas columnas en el tablero y guardar la combinación en tu vista."
+  },
+  "en": {
+    "title": "Combine statuses, types and tags",
+    "body": "Include or exclude several note types and select tags to find notes with any of them. In each backlog you can also pick multiple statuses, show only those columns on the board and save the combination in your view."
+  },
+  "de": {
+    "title": "Status, Typen und Tags kombinieren",
+    "body": "Schließe mehrere Notiztypen ein oder aus und wähle Tags, um Notizen mit mindestens einem dieser Tags zu finden. In jedem Backlog kannst du auch mehrere Status auswählen, nur diese Spalten auf dem Board anzeigen und die Kombination in deiner Ansicht speichern."
+  },
+  "fr": {
+    "title": "Combinez les états, les types et les étiquettes",
+    "body": "Incluez ou excluez plusieurs types de notes et cochez des étiquettes pour voir les notes qui en portent au moins une. Dans chaque backlog, vous pouvez aussi choisir plusieurs états, afficher uniquement ces colonnes dans le tableau et enregistrer cette combinaison dans votre vue."
+  }
+}

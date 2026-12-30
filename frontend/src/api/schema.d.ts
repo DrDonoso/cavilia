@@ -1097,20 +1097,27 @@ export interface components {
         SavedView: {
             /** Board */
             board: boolean;
+            /** Column Ids */
+            column_ids: string[];
             /**
              * Direction
              * @enum {string}
              */
             direction: "asc" | "desc";
-            /** Kind */
-            kind: ("idea" | "task" | "improvement" | "bug" | "reminder") | null;
+            /**
+             * Kind Mode
+             * @enum {string}
+             */
+            kind_mode: "include" | "exclude";
+            /** Kinds */
+            kinds: ("idea" | "task" | "improvement" | "bug" | "reminder")[];
             /**
              * Sort By
              * @enum {string}
              */
             sort_by: "created_at" | "updated_at" | "title" | "kind" | "column_id" | "tags" | "reviewed" | "content";
-            /** Tag */
-            tag: string | null;
+            /** Tags */
+            tags: string[];
         };
         /** Status */
         Status: {

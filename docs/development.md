@@ -30,7 +30,23 @@ Migration `0006` leaves existing accounts out of automatic onboarding. For new a
 
 `GET /api/backlogs` applies the account's saved order only to currently visible backlogs, then appends unranked ones by ID. `PUT /api/backlogs/order` takes `{"ids": [...]}` with every visible backlog exactly once, including read-only memberships. If the set has changed, the client refreshes the list after a 409. Reordering never edits a backlog or its members.
 
-Each backlog's `saved_view` belongs to the current account. `PUT /api/backlogs/{id}/view` replaces it with `board`, `sort_by`, `direction`, `kind` and `tag`; `DELETE` removes it. Readers can save their own view. Search text is never part of the preference. The client sorts filtered lists without changing the chronological order of `GET /api/notes`.
+Each backlog's `saved_view` belongs to the current account, including readers. `PUT /api/backlogs/{id}/view` replaces it; `DELETE` removes it. Migration `0007` converts an earlier `kind` or `tag` to a single selection and nulls to empty lists, with `kind_mode` set to `include` and no status restriction. Example request:
+
+```json
+{
+  "board": true,
+  "sort_by": "title",
+  "direction": "asc",
+  "column_ids": ["todo", "doing"],
+  "kinds": ["bug", "reminder"],
+  "kind_mode": "exclude",
+  "tags": ["paper", "design"]
+}
+```
+
+Selections must be unique within a group. Empty groups have no effect. The example shows notes in either selected column, of neither excluded type, with at least one selected tag. `include` accepts any selected type. Column IDs are local to the backlog; saving a stale ID returns `409 invalid_column`. Removing a column also removes its ID from each affected preference. Renaming a column preserves its ID.
+
+The client combines active groups with AND, counts each group once, and filters before sorting without changing the chronological order of `GET /api/notes`. Search text is never saved. Inbox, All notes and Archive have temporary type and tag filters but no column filter. In Inbox, applying either group hides captures without a classified note.
 
 Board positions are shared. `PUT /api/notes/{id}/position` takes `backlog_id`, `from_column_id`, `column_id`, `anchor_id` and `side` (`before` or `after`). A null anchor means the start or end of the destination column. The server locks the backlog and ranks the whole active column, including cards hidden by filters. A stale source or anchor returns 409. Unranked cards come first, newest first, followed by `board_position` ascending. Reordering alone changes neither `updated_at` nor review state. Editing a card's destination or archiving it clears its old rank.
 

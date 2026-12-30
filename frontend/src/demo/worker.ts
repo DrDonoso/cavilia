@@ -2,7 +2,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { setupWorker } from 'msw/browser'
 import type { Backlog, Capture, CardMove, Models, Note, SavedView, Status } from '../api/client'
 import { browserLocale } from '../locale'
-import { columnCards, placeCard } from '../noteOrder'
+import { columnCards, placeCard, pruneViewColumns } from '../noteOrder'
 import { newsFor } from '../whatsNew/notes'
 import { examples } from './examples'
 import { emptyQuota, sample } from './sample'
@@ -237,8 +237,11 @@ async function backlogApi(request: Request, id: number, sub: string, target: str
   if (space && sub === 'view') {
     if (request.method === 'DELETE') space.saved_view = null
     else if (request.method === 'PUT') {
-      const { board, sort_by, direction, kind, tag }: SavedView = await request.json()
-      space.saved_view = { board, sort_by, direction, kind, tag }
+      const { board, sort_by, direction, kinds, kind_mode, tags, column_ids }: SavedView =
+        await request.json()
+      if (column_ids.some((id) => !space.columns.some((column) => column.id === id)))
+        return fail('invalid_column', 409)
+      space.saved_view = { board, sort_by, direction, kinds, kind_mode, tags, column_ids }
     } else return fail('not_found', 404)
     return ok()
   }
@@ -259,6 +262,7 @@ async function backlogApi(request: Request, id: number, sub: string, target: str
       }
     }
     space.columns = data.columns
+    if (space.saved_view) space.saved_view = pruneViewColumns(space.saved_view, space.columns)
     return HttpResponse.json(space)
   }
   const group = members.get(id) ?? []

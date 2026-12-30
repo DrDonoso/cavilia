@@ -211,7 +211,15 @@ async def test_saved_view_is_private_to_each_member_and_backlog(
     shared = (await admin.post(path, json={"title": "Shared"})).json()["id"]
     await admin.post(path, json={"title": "Private"})
     url = f"{path}/{shared}/view"
-    view = {"board": True, "sort_by": "title", "direction": "asc", "kind": "task", "tag": "diy"}
+    view = {
+        "board": True,
+        "sort_by": "title",
+        "direction": "asc",
+        "kinds": ["bug", "reminder"],
+        "kind_mode": "exclude",
+        "tags": ["diy", "garden"],
+        "column_ids": ["todo", "doing"],
+    }
     assert (await member.put(url, json=view)).status_code == 404
     assert (await member.delete(url)).status_code == 404
     grant = {"username": "guest", "role": "reader", "confirm_share": True}
@@ -222,15 +230,67 @@ async def test_saved_view_is_private_to_each_member_and_backlog(
     async with browser() as other_device:
         await other_device.post("/api/auth/login", json=credentials("guest"))
         assert (await other_device.get(path)).json()[0]["saved_view"] == view
-        replacement = {**view, "board": False, "direction": "desc", "kind": None, "tag": None}
+        replacement = {
+            **view,
+            "board": False,
+            "direction": "desc",
+            "kinds": [],
+            "kind_mode": "include",
+            "tags": [],
+            "column_ids": [],
+        }
         assert (await other_device.put(url, json=replacement)).status_code == 204
-    for invalid in [{"sort_by": "author_id"}, {"direction": "up"}, {"query": "not saved"}]:
+    for invalid in [
+        {"sort_by": "author_id"},
+        {"direction": "up"},
+        {"query": "not saved"},
+        {"kinds": ["other"]},
+        {"kind_mode": "mixed"},
+        {"tags": [" "]},
+        {"tags": ["x" * 61]},
+        {"tags": ["diy", "diy"]},
+        {"column_ids": ["todo", "todo"]},
+    ]:
         assert (await member.put(url, json={**view, **invalid})).status_code == 422
     assert (await member.get(path)).json()[0]["saved_view"] == replacement
     assert (await admin.put(url, json=view)).status_code == 204
     assert (await member.delete(url)).status_code == 204
     assert (await member.get(path)).json()[0]["saved_view"] is None
     assert [b["saved_view"] for b in (await admin.get(path)).json()] == [view, None]
+
+
+async def test_deleted_columns_leave_other_filters_intact_for_all_members(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    path = "/api/backlogs"
+    space = (await admin.post(path, json={"title": "Shared"})).json()
+    url = f"{path}/{space['id']}"
+    grant = {"username": "guest", "role": "reader", "confirm_share": True}
+    await admin.put(url + "/members", json=grant)
+    columns = [*space["columns"], {"id": "qa", "name": "QA"}]
+    await admin.put(url + "/columns", json={"columns": columns})
+    view = {
+        "board": True,
+        "sort_by": "kind",
+        "direction": "desc",
+        "kinds": ["task"],
+        "kind_mode": "include",
+        "tags": ["later"],
+        "column_ids": ["qa", "todo"],
+    }
+    assert (await admin.put(url + "/view", json=view)).status_code == 204
+    reader = {**view, "column_ids": ["qa"]}
+    assert (await member.put(url + "/view", json=reader)).status_code == 204
+
+    renamed = [{"id": "qa", "name": "Testing"}, *space["columns"]]
+    updated = await admin.put(url + "/columns", json={"columns": renamed})
+    assert updated.json()["saved_view"] == view
+    removed = await admin.put(url + "/columns", json={"columns": space["columns"]})
+    assert removed.json()["saved_view"] == {**view, "column_ids": ["todo"]}
+    stale = await member.put(url + "/view", json=reader)
+    assert stale.status_code == 409
+    assert stale.json() == {"detail": "invalid_column"}
+    assert (await member.get(path)).json()[0]["saved_view"] == {**reader, "column_ids": []}
 
 
 async def test_card_position_is_shared_without_editing_or_reviewing_notes(

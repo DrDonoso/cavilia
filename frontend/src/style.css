@@ -1136,23 +1136,95 @@ audio {
   margin-left: 4px;
   letter-spacing: 0;
 }
-.filters {
+.filter-groups {
+  margin: -4px -6px -8px;
+}
+.filter-group + .filter-group {
+  border-top: 1px solid var(--line);
+}
+.filter-group summary {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  margin: 12px 0;
   gap: 8px;
-}
-.filters select,
-.filters input:not([type='checkbox']) {
-  width: auto;
-  max-width: 100%;
-  min-height: 34px;
-  padding: 5px 9px;
+  min-height: 40px;
+  padding: 6px;
   font-size: 13px;
+  font-weight: 550;
+  list-style: none;
+  border-radius: 7px;
 }
-.filters input[type='search'] {
+.filter-group summary::-webkit-details-marker {
+  display: none;
+}
+.filter-group summary .clip {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--muted);
+}
+.filter-group:has(:checked) summary .clip {
+  color: var(--accent);
+}
+.filter-group[open] summary svg {
+  transform: rotate(180deg);
+}
+.filter-choices {
+  max-height: min(250px, 34dvh);
+  overflow-y: auto;
+  padding-bottom: 6px;
+}
+.filter-choices small {
+  padding: 0 6px 5px;
+}
+.filter-choices .check-row {
+  background: transparent;
+  color: var(--ink);
+  align-items: center;
+  min-height: 34px;
+  padding: 5px 6px;
+}
+.filter-choices .check-row input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.filter-choices .check-row > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.filter-group summary:hover,
+.filter-choices .check-row:hover {
+  background: var(--soft);
+}
+.filter-mode {
+  display: flex;
+  padding: 3px;
+  background: var(--soft);
+  border-radius: 8px;
+  margin: 0 2px 5px;
+}
+.filter-mode button {
   flex: 1;
+  border-radius: 6px;
+  min-height: 30px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 530;
+}
+.filter-mode button[aria-pressed='true'] {
+  background: white;
+  color: var(--accent);
+  box-shadow: 0 1px 3px #29233820;
+}
+@media (pointer: coarse) {
+  .filter-choices .check-row,
+  .filter-mode button {
+    min-height: 40px;
+  }
 }
 .swipe-row {
   position: relative;
@@ -1975,7 +2047,7 @@ dialog::backdrop {
   .view-tools {
     gap: 2px;
   }
-  .list-bar:has(.view-tools) {
+  .list-bar:has(.view-menu) {
     position: relative;
   }
   .view-menu {
@@ -2001,12 +2073,6 @@ dialog::backdrop {
   .row-title .tag:nth-child(n + 3),
   .row-date {
     display: none;
-  }
-  .filters input[type='search'] {
-    flex: 1 0 100%;
-  }
-  .filters label {
-    flex: 1;
   }
   .tabs {
     gap: 7px;
