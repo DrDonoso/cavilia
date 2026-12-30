@@ -1,0 +1,12 @@
+{
+  "type": "new",
+  "audience": "all",
+  "es": {
+    "title": "Ordena tus backlogs",
+    "body": "Mantén pulsado un backlog en la barra lateral y arrástralo con el ratón o el dedo. Tu orden se guarda en tu cuenta, sin cambiar el de los demás. En móvil, suelta sin arrastrar para editar un backlog propio."
+  },
+  "en": {
+    "title": "Reorder your backlogs",
+    "body": "Press and hold a backlog in the sidebar and drag it with your mouse or finger. Your order follows your account without changing anyone else's list. On mobile, release without dragging to edit a backlog you own."
+  }
+}

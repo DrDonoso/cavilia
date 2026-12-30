@@ -23,7 +23,7 @@ import { Alert, Brand, Dialog, Loading, Notice, useAction } from './ui'
 import { WorkspaceContext, type EditorTarget, useWorkspace } from './workspace'
 import { CaptureBox, Originals } from './Capture'
 import { Library, NoteEditor, SearchDialog } from './Library'
-import { BacklogDialog, BacklogLink } from './Backlogs'
+import { BacklogDialog, BacklogList } from './Backlogs'
 import { Administration, Settings } from './Settings'
 import { WhatsNew } from './whatsNew/WhatsNew'
 
@@ -244,10 +244,9 @@ function Shell({
               <Plus />
             </button>
           </div>
-          {backlogs.map((b) => (
-            <BacklogLink key={b.id} backlog={b} />
-          ))}
-          {backlogs.length === 0 && (
+          {backlogs.length ? (
+            <BacklogList />
+          ) : (
             <button
               className="nav-link add-space"
               onClick={() => {

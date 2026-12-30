@@ -46,6 +46,7 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(default=False)
     locale: Mapped[Locale] = mapped_column(String)
     seen_news: Mapped[list[str] | None] = mapped_column(JSON)
+    backlog_order: Mapped[list[int] | None] = mapped_column(JSON)
 
 
 class LoginSession(Base):

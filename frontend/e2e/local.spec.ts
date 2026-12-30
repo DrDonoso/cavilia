@@ -107,6 +107,31 @@ test('first run, capture retry, manual filing, recording and local sign-in', asy
   await expect(page.getByText('Your captures will appear here.')).toBeVisible()
 })
 
+test('a rejected drop restores the previous order and a saved order survives reload', async ({ page }) => {
+  const headers = { 'X-Cavilia': '1' }
+  const login = await page.request.post('/api/auth/login', { headers, data: { username: 'review', password } })
+  expect(login.status()).toBe(200)
+  const create = await page.request.post('/api/backlogs', { headers, data: { title: 'Reading' } })
+  expect(create.status()).toBe(201)
+  await page.goto('/')
+  const links = page.getByRole('navigation').locator('.backlog-row .nav-link')
+  await expect(links).toHaveText(['Workshop', 'Reading'])
+  await page.route(
+    '**/api/backlogs/order',
+    (route) => route.fulfill({ status: 409, json: { detail: 'backlogs_changed' } }),
+    { times: 1 },
+  )
+  await links.last().dragTo(links.first())
+  await expect(page.getByRole('alert')).toContainText('Your backlog list has changed')
+  await expect(links).toHaveText(['Workshop', 'Reading'])
+
+  const saved = page.waitForResponse('**/api/backlogs/order')
+  await links.last().dragTo(links.first())
+  expect((await saved).status()).toBe(204)
+  await page.reload()
+  await expect(links).toHaveText(['Reading', 'Workshop'])
+})
+
 test('every supported audio format can be sent and played back', async ({ request }) => {
   const headers = { 'X-Cavilia': '1' }
   const login = await request.post('/api/auth/login', {

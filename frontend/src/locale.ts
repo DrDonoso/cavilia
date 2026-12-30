@@ -53,6 +53,10 @@ export function errorText(t: Translate, code: string) {
       'Unknown username. Ask an administrator to create an account.',
     ),
     already_owner: t('Ya eres el propietario.', 'You already own this backlog.'),
+    backlogs_changed: t(
+      'La lista de backlogs ha cambiado. Vuelve a ordenarla.',
+      'Your backlog list has changed. Please reorder it again.',
+    ),
     forbidden: t('No tienes permiso para esta acción.', 'You don’t have permission to do that.'),
     not_found: t(
       'El elemento no existe o ya no tienes acceso.',

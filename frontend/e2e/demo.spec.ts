@@ -117,6 +117,45 @@ test('note actions follow review and archive state across lists and board cards'
   await expect(title).toHaveCount(0)
 })
 
+test('dragging a shared backlog previews the order and only saves on drop', async ({ page }) => {
+  await page.goto('/b/1')
+  const nav = page.getByRole('navigation')
+  const links = nav.locator('.backlog-row .nav-link')
+  const initial = ['Home', 'Design studio', 'Weekend trips', 'Reading list']
+  const reordered = ['Weekend trips', 'Home', 'Design studio', 'Reading list']
+  await expect(links).toHaveText(initial)
+  const target = await links.first().evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    return { x: rect.left + 40, y: rect.top + rect.height / 2 }
+  })
+  let writes = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/backlogs/order')) writes++
+  })
+
+  async function drag() {
+    await nav.getByRole('link', { name: /Weekend trips/ }).hover()
+    await page.mouse.down()
+    await expect(nav.locator('.moving')).toHaveText('Weekend trips')
+    await page.mouse.move(target.x, target.y, { steps: 5 })
+    await expect(links).toHaveText(reordered)
+    expect(writes).toBe(0)
+  }
+
+  await drag()
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(links).toHaveText(initial)
+  await drag()
+  await page.mouse.up()
+  await expect(nav.locator('.moving')).toHaveCount(0)
+  await expect(page).toHaveURL('/b/1')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  await expect(page.locator('.search-results .backlog-row .nav-link')).toHaveText(reordered)
+  expect(writes).toBe(1)
+})
+
 test('right-click edits a backlog in place without changing its description or the current view', async ({
   page,
 }) => {
