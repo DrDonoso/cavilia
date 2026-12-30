@@ -165,7 +165,7 @@ function ViewMenu({
       {open && (
         <div className="context-panel view-panel" id={id} role="dialog" aria-label={label}>
           <div className="stack">
-            <div className="actions">
+            <div className="actions wrap">
               <h3>{label}</h3>
               <button className="quiet small right" disabled={!count} onClick={onReset}>
                 <RotateCcw />

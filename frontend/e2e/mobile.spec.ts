@@ -5,6 +5,15 @@ test.use({ locale: 'es-ES' })
 test.describe('Navegador en alemán', () => {
   test.use({ locale: 'de-AT' })
 
+  test('el menú de ordenación no recorta la acción de restablecer', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 })
+    await page.goto('/b/2')
+    await page.getByRole('button', { name: 'Sortieren', exact: true }).tap()
+    const panel = page.getByRole('dialog', { name: 'Sortieren' })
+    await expect(panel.getByRole('button', { name: 'Sortierung zurücksetzen' })).toBeInViewport({ ratio: 1 })
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  })
+
   test('las cuotas conservan la coma y los controles caben en una pantalla estrecha', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 740 })
     await page.goto('/admin')
