@@ -672,7 +672,7 @@ export interface components {
              * @default en
              * @enum {string}
              */
-            locale: "en" | "es";
+            locale: "en" | "es" | "de" | "fr";
             /**
              * Name
              * @default
@@ -700,7 +700,7 @@ export interface components {
              * Locale
              * @enum {string}
              */
-            locale: "en" | "es";
+            locale: "en" | "es" | "de" | "fr";
             /** Name */
             name: string;
             /** Username */
@@ -713,7 +713,7 @@ export interface components {
              * @default en
              * @enum {string}
              */
-            locale: "en" | "es";
+            locale: "en" | "es" | "de" | "fr";
             /**
              * Name
              * @default
@@ -868,7 +868,7 @@ export interface components {
              * @default en
              * @enum {string}
              */
-            locale: "en" | "es";
+            locale: "en" | "es" | "de" | "fr";
             /**
              * Name
              * @default
@@ -907,7 +907,7 @@ export interface components {
              * Locale
              * @enum {string}
              */
-            locale: "en" | "es";
+            locale: "en" | "es" | "de" | "fr";
         };
         /** InviteView */
         InviteView: {
@@ -926,7 +926,7 @@ export interface components {
              * Locale
              * @enum {string}
              */
-            locale: "en" | "es";
+            locale: "en" | "es" | "de" | "fr";
             /** Sent */
             sent: boolean;
         };
@@ -1056,7 +1056,7 @@ export interface components {
              * Locale
              * @enum {string}
              */
-            locale: "en" | "es";
+            locale: "en" | "es" | "de" | "fr";
         };
         /** QuotaLimits */
         QuotaLimits: {

@@ -8,5 +8,13 @@
   "en": {
     "title": "Reorder your backlogs",
     "body": "Press and hold a backlog in the sidebar and drag it with your mouse or finger. Your order follows your account without changing anyone else's list. On mobile, release without dragging to edit a backlog you own."
+  },
+  "de": {
+    "title": "Backlogs neu anordnen",
+    "body": "Halte ein Backlog in der Seitenleiste gedrückt und ziehe es mit der Maus oder dem Finger an die gewünschte Stelle. Die Reihenfolge wird nur für dein Konto gespeichert. Auf dem Smartphone kannst du eigene Backlogs bearbeiten, indem du loslässt, ohne zu ziehen."
+  },
+  "fr": {
+    "title": "Réorganisez vos backlogs",
+    "body": "Maintenez un backlog appuyé dans la barre latérale et faites-le glisser avec la souris ou le doigt. L’ordre est enregistré dans votre compte sans modifier la liste des autres. Sur mobile, relâchez sans déplacer pour modifier un backlog qui vous appartient."
   }
 }

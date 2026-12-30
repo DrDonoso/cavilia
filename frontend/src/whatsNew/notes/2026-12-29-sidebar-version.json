@@ -8,5 +8,13 @@
   "en": {
     "title": "Version status at the bottom of the sidebar",
     "body": "Green means you’re up to date, orange means an update is available, and gray means the version couldn’t be compared. Select the version to see what’s new."
+  },
+  "de": {
+    "title": "Versionsstatus unten in der Seitenleiste",
+    "body": "Ein grüner Punkt bedeutet, dass deine Version aktuell ist. Orange zeigt ein verfügbares Update an, Grau einen fehlgeschlagenen Versionsvergleich. Wähle die Version aus, um die Neuigkeiten zu lesen."
+  },
+  "fr": {
+    "title": "État de la version en bas de la barre latérale",
+    "body": "Un point vert indique que votre version est à jour, un point orange qu’une mise à jour est disponible et un point gris que la comparaison a échoué. Sélectionnez la version pour consulter les nouveautés."
   }
 }

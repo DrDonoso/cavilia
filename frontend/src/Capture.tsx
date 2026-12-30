@@ -141,7 +141,7 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
       setText('')
       selectAudio(null)
       await refresh()
-      notify(t('Captura guardada en privado', 'Saved to your private inbox'))
+      notify(t.capture.saved)
       onSave?.()
     })
   }
@@ -160,7 +160,7 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
           </div>
           <button className="stop small" onClick={() => recorder.current?.stop()}>
             <Square fill="currentColor" />
-            {t('Detener', 'Stop')}
+            {t.capture.stop}
           </button>
         </div>
       ) : file ? (
@@ -169,7 +169,7 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
           <button
             className="icon"
             onClick={() => selectAudio(null)}
-            aria-label={t('Descartar audio', 'Discard audio')}
+            aria-label={t.capture.discardAudio}
             disabled={action.pending}
           >
             <X />
@@ -179,8 +179,8 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
         <textarea
           rows={2}
           maxLength={100000}
-          aria-label={t('Escribir una idea', 'Write an idea')}
-          placeholder={t('¿Qué tienes en mente?', 'What’s on your mind?')}
+          aria-label={t.capture.write}
+          placeholder={t.capture.placeholder}
           value={text}
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') send()
@@ -199,7 +199,7 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
           <>
             <button className="soft small" onClick={record} disabled={waiting}>
               {waiting ? <LoaderCircle className="spin" /> : <Mic />}
-              {t('Grabar', 'Record')}
+              {t.capture.record}
             </button>
             <input
               ref={input}
@@ -214,43 +214,34 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
             <button
               className="quiet small"
               disabled={waiting}
-              title={`${t('Subir audio', 'Upload audio')} · ${limit}`}
-              aria-label={t('Subir audio', 'Upload audio')}
+              title={`${t.capture.upload} · ${limit}`}
+              aria-label={t.capture.upload}
               onClick={() => input.current?.click()}
             >
               <Paperclip />
-              <span className="upload-label">{t('Subir audio', 'Upload audio')}</span>
+              <span className="upload-label">{t.capture.upload}</span>
             </button>
           </>
         )}
         <div className="capture-info right">
           {bytes !== null ? (
-            `${audioSize(bytes, locale)} ${t('de', 'of')} ${limit}`
+            t.capture.size(audioSize(bytes, locale), limit)
           ) : action.error === 'audio_too_large' ? (
             limit
           ) : (
             <>
               <Lock size={13} />
-              {t('Privado', 'Private')}
+              {t.capture.private}
             </>
           )}
         </div>
         {!recording && (
-          <button
-            className="send"
-            aria-label={t('Enviar captura', 'Send capture')}
-            disabled={!canSend}
-            onClick={send}
-          >
+          <button className="send" aria-label={t.capture.send} disabled={!canSend} onClick={send}>
             {action.pending ? <LoaderCircle className="spin" /> : <ArrowUp />}
           </button>
         )}
       </div>
-      {import.meta.env.MODE === 'demo' && (
-        <small className="demo-info">
-          {t('Demo local. La transcripción es de ejemplo.', 'Local demo. Transcripts are simulated.')}
-        </small>
-      )}
+      {import.meta.env.MODE === 'demo' && <small className="demo-info">{t.capture.demoHint}</small>}
     </div>
   )
 }
@@ -271,14 +262,14 @@ function CaptureProgress({ source }: { source: Capture }) {
     return (
       <span className="tag" role="status">
         <Clock3 size={14} />
-        {t('En cola', 'Queued')}
+        {t.capture.queued}
       </span>
     )
   }
   return (
     <span className={`tag ${source.transcript ? 'accent' : 'transcribing'}`} role="status">
       <LoaderCircle className="spin" size={14} />
-      {source.transcript ? t('Procesando…', 'Processing…') : t('Transcribiendo…', 'Transcribing…')}
+      {source.transcript ? t.capture.processing : t.capture.transcribing}
     </span>
   )
 }
@@ -306,32 +297,23 @@ export function CaptureRow({
   const retry = (source.text || source.transcript ? status.classification : status.transcription) === 'ready'
   const date = new Date(source.created_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const content = source.text || source.transcript
-  const title = content?.split('\n')[0] || t('Nota de voz', 'Voice note')
-  const organizeLabel = archive ? t('Crear nota', 'Create note') : t('Organizar', 'Organize')
+  const title = content?.split('\n')[0] || t.capture.voiceNote
+  const organizeLabel = archive ? t.capture.createNote : t.capture.organize
   const labels = {
-    audio: t('Borrar audio', 'Delete audio'),
-    transcript: t('Borrar transcripción', 'Delete transcript'),
-    original: t('Eliminar original', 'Delete original'),
+    audio: t.capture.deleteAudio,
+    transcript: t.capture.deleteTranscript,
+    original: t.capture.deleteOriginal,
   }
   const warnings = {
-    audio: t(
-      'El audio se eliminará para siempre. Las notas y la transcripción se conservarán.',
-      'Audio will be permanently deleted. Notes and transcript will remain.',
-    ),
-    transcript: t(
-      'La transcripción se eliminará para siempre. El audio y las notas se conservarán.',
-      'The transcript will be permanently deleted. Audio and notes will remain.',
-    ),
+    audio: t.capture.deleteAudioWarning,
+    transcript: t.capture.deleteTranscriptWarning,
     original: source.text
-      ? t('Se eliminará el texto original para siempre.', 'The original text will be permanently deleted.')
+      ? t.capture.deleteTextWarning
       : source.has_audio && source.transcript
-        ? t(
-            'Se eliminarán el audio y la transcripción para siempre.',
-            'Audio and transcript will be permanently deleted.',
-          )
+        ? t.capture.deleteBothWarning
         : source.has_audio
-          ? t('Se eliminará el audio para siempre.', 'The audio will be permanently deleted.')
-          : t('Se eliminará la transcripción para siempre.', 'The transcript will be permanently deleted.'),
+          ? t.capture.deleteOnlyAudioWarning
+          : t.capture.deleteOnlyTranscriptWarning,
   }
   function organize() {
     onOpen?.()
@@ -355,7 +337,7 @@ export function CaptureRow({
   const retryButton = pending && retry && (
     <button className="quiet small" disabled={action.pending} onClick={() => update('retry')}>
       <RotateCw />
-      {t('Reintentar', 'Retry')}
+      {t.common.retry}
     </button>
   )
   const controls = (
@@ -364,7 +346,7 @@ export function CaptureRow({
       {pending && !archive && (
         <button className="quiet small" onClick={() => update('dismiss')} disabled={action.pending}>
           <Inbox />
-          {t('Quitar de la bandeja', 'Remove from inbox')}
+          {t.capture.removeFromInbox}
         </button>
       )}
       {parts.map((part) => (
@@ -384,10 +366,19 @@ export function CaptureRow({
     <article className="capture-row">
       <SwipeRow
         swipeRight={
-          busy ? undefined : { label: organizeLabel, icon: <NotebookPen />, tone: 'edit', onClick: organize }
+          busy
+            ? undefined
+            : {
+                label: organizeLabel,
+                releaseLabel: archive ? t.swipe.createNote : t.swipe.organize,
+                icon: <NotebookPen />,
+                tone: 'edit',
+                onClick: organize,
+              }
         }
         swipeLeft={{
           label: labels.original,
+          releaseLabel: t.swipe.remove,
           icon: <Trash2 />,
           tone: 'remove',
           onClick: () => requestDeletion('original'),
@@ -408,8 +399,8 @@ export function CaptureRow({
               {source.has_audio && source.audio_bytes !== null && (
                 <span className="audio-size"> · {audioSize(source.audio_bytes, locale)}</span>
               )}
-              {busy && source.text && ` · ${t('Procesando…', 'Processing…')}`}
-              {!archive && !busy && ` · ${t('Sin organizar', 'Unsorted')}`}
+              {busy && source.text && ` · ${t.capture.processing}`}
+              {!archive && !busy && ` · ${t.capture.unsorted}`}
             </small>
           </span>
         </button>
@@ -420,7 +411,7 @@ export function CaptureRow({
             {archive ? (
               <>
                 <Plus />
-                {t('Nota', 'Note')}
+                {t.note.label}
               </>
             ) : (
               organizeLabel
@@ -428,7 +419,7 @@ export function CaptureRow({
           </button>
         )}
       </SwipeRow>
-      <ActionMenu menu={menu} label={t('Acciones del original', 'Original actions')}>
+      <ActionMenu menu={menu} label={t.capture.actions}>
         {!busy && (
           <button onClick={organize}>
             <Plus />
@@ -454,12 +445,9 @@ export function CaptureRow({
           onConfirm={() => update(selection)}
         >
           <p>
-            {warnings[selection]}{' '}
-            {selection === 'original' && t('Las notas se conservarán.', 'Notes will remain.')}
+            {warnings[selection]} {selection === 'original' && t.capture.notesRemain}
           </p>
-          {busy && (
-            <p>{t('Se descartarán los resultados pendientes.', 'Pending results will be discarded.')}</p>
-          )}
+          {busy && <p>{t.capture.discardPending}</p>}
         </ConfirmDelete>
       )}
     </article>
@@ -471,20 +459,15 @@ export function Originals() {
   const { captures } = useWorkspace()
   return (
     <section>
-      <h1>{t('Originales', 'Originals')}</h1>
-      <p className="subtitle">
-        {t(
-          'Solo tú puedes consultar tus grabaciones, textos y transcripciones.',
-          'Only you can access your recordings, texts and transcripts.',
-        )}
-      </p>
+      <h1>{t.nav.originals}</h1>
+      <p className="subtitle">{t.capture.originalsHint}</p>
       {captures.map((source) => (
         <CaptureRow key={source.id} source={source} archive />
       ))}
       {!captures.length && (
         <div className="empty">
           <AudioLines />
-          {t('Tus capturas aparecerán aquí.', 'Your captures will appear here.')}
+          {t.capture.empty}
         </div>
       )}
     </section>

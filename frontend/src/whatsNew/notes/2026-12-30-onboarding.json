@@ -8,5 +8,13 @@
   "en": {
     "title": "Practice with an example idea",
     "body": "New accounts can try capturing an idea, organizing it and saving it to a backlog without creating real content. Skip the guide at any step or open it from Settings → Replay guide."
+  },
+  "de": {
+    "title": "Mit einer Beispielidee üben",
+    "body": "Mit einem neuen Konto kannst du ausprobieren, wie du eine Idee erfasst, ordnest und in einem Backlog speicherst, ohne echte Inhalte anzulegen. Du kannst die Tour jederzeit überspringen oder über „Einstellungen → Tour wiederholen“ erneut starten."
+  },
+  "fr": {
+    "title": "Exercez-vous avec un exemple d’idée",
+    "body": "Avec un nouveau compte, vous pouvez essayer de capturer une idée, de l’organiser et de l’enregistrer dans un backlog sans créer de contenu réel. Passez le guide à tout moment ou relancez-le dans « Paramètres → Revoir le guide »."
   }
 }

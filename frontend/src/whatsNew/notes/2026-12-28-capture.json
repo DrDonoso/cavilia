@@ -8,5 +8,13 @@
   "en": {
     "title": "One inbox for voice and text",
     "body": "Record or write once. With AI configured, Cavilia separates your ideas and asks before posting a shared note."
+  },
+  "de": {
+    "title": "Ein Posteingang für Sprache und Text",
+    "body": "Halte deine Ideen in einer einzigen Aufnahme oder einem Text fest. Wenn die KI eingerichtet ist, trennt Cavilia die Ideen und fragt dich, bevor eine Notiz geteilt wird."
+  },
+  "fr": {
+    "title": "Une boîte de réception pour la voix et le texte",
+    "body": "Enregistrez ou écrivez vos idées en une fois. Si l’IA est configurée, Cavilia sépare vos idées et demande votre confirmation avant de publier une note partagée."
   }
 }

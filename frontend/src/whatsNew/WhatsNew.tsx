@@ -22,23 +22,17 @@ export function WhatsNew({ defer }: { defer: boolean }) {
     refetchInterval: 60 * 60_000,
   })
   const state = release.isError ? 'unknown' : release.data?.state ?? 'checking'
-  const version = `${t('Versión', 'Version')} ${status.version}`
-  const description = {
-    checking: t('Buscando actualizaciones…', 'Checking for updates…'),
-    current: t('Al día', 'Up to date'),
-    outdated: t(`Disponible: ${release.data?.latest}`, `Available: ${release.data?.latest}`),
-    local: t('Compilación local sin comparar', 'Local build, not compared'),
-    unknown: t('No se pudo comprobar la última versión', 'Could not check the latest version'),
-  }[state]
-  const hint = `${description} · ${t('Ver novedades', 'What’s new')}`
+  const version = `${t.news.version} ${status.version}`
+  const description =
+    state === 'outdated'
+      ? release.data?.latest
+        ? t.news.available(release.data.latest)
+        : t.news.unknown
+      : t.news[state]
+  const hint = `${description} · ${t.news.open}`
   const notes = newsFor(user.is_admin)
   const unseen = query.data ? notes.filter((n) => !query.data?.seen.includes(n.id)) : []
   const visible = history ? notes : unseen
-  const labels = {
-    new: t('Nuevo', 'New'),
-    improved: t('Mejora', 'Improvement'),
-    fixed: t('Corrección', 'Fix'),
-  }
 
   function mark(ids: string[]) {
     return action.run(async () => {
@@ -71,8 +65,10 @@ export function WhatsNew({ defer }: { defer: boolean }) {
         <span className="clip">{version}</span>
       </button>
       {(history || (!defer && unseen.length > 0)) && (
-        <Dialog title={t('Novedades', 'What’s new')} onClose={close}>
-          <small>{version} · {description}</small>
+        <Dialog title={t.news.title} onClose={close}>
+          <small>
+            {version} · {description}
+          </small>
           {query.isPending && <Loading />}
           <Alert error={query.isError ? 'offline' : action.error} />
           {visible.map((n, i) => (
@@ -80,14 +76,14 @@ export function WhatsNew({ defer }: { defer: boolean }) {
               {(i === 0 || n.id.slice(0, 7) !== visible[i - 1].id.slice(0, 7)) && (
                 <h3>{monthLabel(n.id.slice(0, 7), locale)}</h3>
               )}
-              <span className="tag accent">{labels[n.type]}</span>
+              <span className="tag accent">{t.news[n.type]}</span>
               <h4>{n[locale].title}</h4>
               <p>{n[locale].body}</p>
             </div>
           ))}
           <div className="actions end">
             <button className="primary" disabled={action.pending} onClick={close}>
-              {t('Entendido', 'Got it')}
+              {t.news.gotIt}
             </button>
           </div>
         </Dialog>

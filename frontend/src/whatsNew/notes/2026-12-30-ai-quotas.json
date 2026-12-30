@@ -8,5 +8,13 @@
   "en": {
     "title": "AI usage and quotas",
     "body": "Check classification spend, tokens and audio minutes in Settings. Administrators can set monthly limits per account. When a limit is reached, your original stays available to organize manually or retry later."
+  },
+  "de": {
+    "title": "KI-Nutzung und Kontingente",
+    "body": "In den Einstellungen siehst du die Kosten der Klassifizierung, die verbrauchten Token und die Audiominuten. Administratoren können monatliche Limits pro Konto festlegen. Ist ein Limit erreicht, bleibt dein Original erhalten. Du kannst es von Hand ordnen oder es später erneut versuchen."
+  },
+  "fr": {
+    "title": "Utilisation et quotas d’IA",
+    "body": "Dans les paramètres, consultez les frais de classement, les jetons utilisés et les minutes d’audio. Les administrateurs peuvent fixer des limites mensuelles par compte. Une fois la limite atteinte, l’original reste disponible pour un classement manuel ou un nouvel essai ultérieur."
   }
 }

@@ -8,5 +8,13 @@
   "en": {
     "title": "Sort notes and save your view",
     "body": "Choose a field and direction in Sort. Save view remembers each backlog’s tab, sort and filters across your devices, but not your search. On the board, drag cards within or between columns, or use Move up and Move down. Everyone sees the same board order."
+  },
+  "de": {
+    "title": "Notizen sortieren und Ansichten speichern",
+    "body": "Wähle unter „Sortieren“ ein Feld und die Reihenfolge. „Ansicht speichern“ merkt sich für jedes Backlog den Reiter, die Sortierung und die Filter auf allen deinen Geräten, aber nicht die Suche. Ziehe auf dem Board Karten innerhalb einer Spalte oder zwischen Spalten oder nutze „Nach oben“ und „Nach unten“. Die Reihenfolge auf dem Board gilt für alle."
+  },
+  "fr": {
+    "title": "Triez les notes et enregistrez votre vue",
+    "body": "Choisissez un champ et un ordre dans « Trier ». « Enregistrer la vue » mémorise l’onglet, le tri et les filtres de chaque backlog sur tous vos appareils, mais pas votre recherche. Dans le tableau, déplacez les cartes dans une colonne ou d’une colonne à l’autre, ou utilisez « Monter » et « Descendre ». Tout le monde voit les cartes dans le même ordre."
   }
 }

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { holdTolerance } from './ContextMenu'
-import { useLocale } from './locale'
 
 export type RowAction = {
   label: string
+  releaseLabel: string
   icon: ReactNode
   tone: 'positive' | 'edit' | 'archive' | 'remove'
   onClick: () => void
@@ -20,7 +20,6 @@ type Slide = { offset: number; stage: 'drag' | 'armed' | 'open' }
 const buttonWidth = 104
 
 export function SwipeRow({ children, swipeRight, swipeLeft, disabled }: Props) {
-  const { t } = useLocale()
   const row = useRef<HTMLDivElement>(null)
   const contact = useRef<Contact | null>(null)
   const suppressClick = useRef(false)
@@ -135,13 +134,6 @@ export function SwipeRow({ children, swipeRight, swipeLeft, disabled }: Props) {
     } else close()
   }
 
-  function label(action: RowAction) {
-    if (slide?.stage !== 'armed') return action.label
-    if (action.tone === 'remove') return t('Suelta para confirmar el borrado', 'Release to confirm deletion')
-    const verb = action.label.toLowerCase()
-    return t(`Suelta para ${verb}`, `Release to ${verb}`)
-  }
-
   return (
     <div
       ref={row}
@@ -167,7 +159,7 @@ export function SwipeRow({ children, swipeRight, swipeLeft, disabled }: Props) {
           onClick={() => activate(revealed)}
         >
           {revealed.icon}
-          {label(revealed)}
+          {slide?.stage === 'armed' ? revealed.releaseLabel : revealed.label}
         </button>
       )}
       <div className="row" inert={open} style={offset ? { transform: `translateX(${offset}px)` } : undefined}>

@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import '@fontsource-variable/inter/index.css'
 import { App } from './App'
+import { browserLocale, messages } from './locale'
 import './style.css'
 
 const client = new QueryClient({
@@ -30,7 +31,7 @@ async function start() {
 
 start().catch((error) => {
   console.error(error)
-  document.getElementById('root')!.textContent = navigator.language.startsWith('es')
-    ? 'No se pudo iniciar Cavilia. Abre la aplicación por HTTPS o en localhost.'
-    : 'Unable to start Cavilia. Use HTTPS or localhost.'
+  const locale = browserLocale()
+  document.documentElement.lang = locale
+  document.getElementById('root')!.textContent = messages[locale].common.startupFailed
 })

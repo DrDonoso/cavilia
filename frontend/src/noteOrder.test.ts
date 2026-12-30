@@ -52,6 +52,12 @@ describe('backlog list order', () => {
     expect(notes).toEqual([second, first])
   })
 
+  it('sorts kinds by the labels shown in the active language', () => {
+    const view = { ...defaultView, sort_by: 'kind', direction: 'asc' } as const
+    expect(sortNotes([second, first], view, columns, 'de')).toEqual([first, second])
+    expect(sortNotes([first, second], view, columns, 'fr')).toEqual([second, first])
+  })
+
   it('keeps untagged notes last and breaks ties by creation time and ID', () => {
     const notes = [
       { ...second, tags: [] },

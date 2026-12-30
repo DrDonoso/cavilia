@@ -47,7 +47,7 @@ Capture it once instead of deciding where each thought belongs while you're out.
 - **Share deliberately.** Owners manage members and columns. Editors can change notes. Readers can view them. Sharing a backlog includes existing and archived notes, never the private source recording.
 - **Use your own accounts.** Local passwords, optional email invitations and optional Google sign-in. No public registration.
 - **Manage AI usage.** Set a monthly classification budget in USD and a separate transcription allowance in minutes for each account. Everyone can check their own usage in Settings.
-- **Continue on another device.** Install the web app on iOS or Android. English and Spanish are built in. The language and read release notes follow your account.
+- **Continue on another device.** Install the web app on iOS or Android. Cavilia detects English, Spanish, German or French from your browser before sign-in and defaults to English. Choose **Settings → Language** to change it. Your preference and read release notes follow your account.
 
 ## Screenshots
 

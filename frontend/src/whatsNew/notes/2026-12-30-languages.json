@@ -1,0 +1,20 @@
+{
+  "type": "new",
+  "audience": "all",
+  "es": {
+    "title": "Cavilia en alemán y francés",
+    "body": "Elige Deutsch o Français en Ajustes → Idioma. Tu cuenta recuerda la elección en todos tus dispositivos. Tus notas y grabaciones se mantienen en su idioma original."
+  },
+  "en": {
+    "title": "Cavilia in German and French",
+    "body": "Choose Deutsch or Français in Settings → Language. Your choice follows your account across devices. Notes and recordings stay in their original language."
+  },
+  "de": {
+    "title": "Cavilia auf Deutsch und Französisch",
+    "body": "Wähle unter „Einstellungen → Sprache“ Deutsch oder Français aus. Deine Auswahl gilt auf allen Geräten, auf denen du dich anmeldest. Notizen und Aufnahmen bleiben in ihrer ursprünglichen Sprache."
+  },
+  "fr": {
+    "title": "Cavilia en allemand et en français",
+    "body": "Choisissez Deutsch ou Français dans « Paramètres → Langue ». Votre compte conserve ce choix sur tous vos appareils. Vos notes et enregistrements restent dans leur langue d’origine."
+  }
+}

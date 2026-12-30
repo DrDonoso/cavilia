@@ -1,5 +1,5 @@
 import type { CardMove, Column, Locale, Note, SavedView } from './api/client'
-import { kindLabels, translate } from './locale'
+import { messages } from './locale'
 
 export const defaultView: SavedView = {
   board: false,
@@ -17,7 +17,7 @@ export function sortNotes(
 ) {
   const sign = direction === 'asc' ? 1 : -1
   const text = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
-  const types = kindLabels(translate(locale))
+  const types = messages[locale].kinds
   const states = new Map(columns.map((column, index) => [column.id, index]))
   const stateIndex = (note: Note) => states.get(note.column_id ?? '') ?? columns.length
   function compare(a: Note, b: Note) {

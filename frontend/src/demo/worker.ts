@@ -1,9 +1,10 @@
 import { delay, http, HttpResponse } from 'msw'
 import { setupWorker } from 'msw/browser'
 import type { Backlog, Capture, CardMove, Models, Note, SavedView, Status } from '../api/client'
-import { browserLocale, translate } from '../locale'
+import { browserLocale } from '../locale'
 import { columnCards, placeCard } from '../noteOrder'
 import { newsFor } from '../whatsNew/notes'
+import { examples } from './examples'
 import { emptyQuota, sample } from './sample'
 
 const { user, people, backlogs, notes, captures, columns } = sample(browserLocale())
@@ -109,9 +110,8 @@ function processCapture(source: Capture) {
     organize(source, value)
     source.state = 'ready'
   } else {
-    const t = translate(user.locale)
     source.state = 'queued'
-    void processAudio(source, t('Explorar nuevas ideas para el estudio', 'Explore new ideas for the studio'))
+    void processAudio(source, examples[user.locale].transcript)
   }
   return HttpResponse.json(source)
 }
