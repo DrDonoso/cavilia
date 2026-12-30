@@ -1,0 +1,12 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "es": {
+    "title": "Etiquetas más precisas",
+    "body": "Al organizar una captura, Cavilia reutiliza tus etiquetas solo cuando describen la idea. Si ninguna encaja, propone otras más concretas."
+  },
+  "en": {
+    "title": "More accurate tags",
+    "body": "When organizing a capture, Cavilia reuses your tags only when they describe the idea. If none fits, it suggests more specific ones."
+  }
+}
