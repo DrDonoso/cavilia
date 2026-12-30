@@ -1,0 +1,20 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "es": {
+    "title": "Filtros, orden y estados de un vistazo",
+    "body": "En cada backlog, «Filtrar» y «Ordenar» abren menús independientes. El botón resaltado indica qué menú tienes abierto y los números muestran cuántos criterios has aplicado. En la lista, los estados tienen los mismos colores que en el tablero."
+  },
+  "en": {
+    "title": "Filters, sorting and status at a glance",
+    "body": "In each backlog, Filter and Sort open separate menus. The highlighted button shows which menu is open, and badges count the active criteria. List statuses now match the colors on the board."
+  },
+  "de": {
+    "title": "Filter, Sortierung und Status auf einen Blick",
+    "body": "In jedem Backlog öffnen „Filtern“ und „Sortieren“ eigene Menüs. Die hervorgehobene Schaltfläche zeigt dir, welches Menü geöffnet ist. Die Zahlen zeigen, wie viele Kriterien aktiv sind. Die Statusfarben in der Liste entsprechen denen auf dem Board."
+  },
+  "fr": {
+    "title": "Filtres, tri et états en un coup d’œil",
+    "body": "Dans chaque backlog, « Filtrer » et « Trier » ouvrent des menus distincts. Le bouton en surbrillance indique le menu ouvert et les pastilles affichent le nombre de critères actifs. Les états de la liste reprennent les couleurs du tableau."
+  }
+}

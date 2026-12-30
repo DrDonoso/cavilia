@@ -5,6 +5,15 @@ test.use({ locale: 'es-ES' })
 test.describe('Navegador en alemán', () => {
   test.use({ locale: 'de-AT' })
 
+  test('el menú de ordenación no recorta la acción de restablecer', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 })
+    await page.goto('/b/2')
+    await page.getByRole('button', { name: 'Sortieren', exact: true }).tap()
+    const panel = page.getByRole('dialog', { name: 'Sortieren' })
+    await expect(panel.getByRole('button', { name: 'Sortierung zurücksetzen' })).toBeInViewport({ ratio: 1 })
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  })
+
   test('las cuotas conservan la coma y los controles caben en una pantalla estrecha', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 740 })
     await page.goto('/admin')
@@ -384,15 +393,30 @@ test('en el tablero se puede desplazar el dedo hasta otra columna vacía', async
   await expect(board).toHaveAttribute('aria-busy', 'false')
 })
 
-test('ordenar y guardar vista caben en una pantalla estrecha', async ({ page }) => {
+test('filtrar, ordenar y guardar vista caben en una pantalla estrecha', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 })
   await page.goto('/b/2')
-  await page.getByRole('button', { name: 'Ordenar', exact: true }).tap()
+  const sort = page.getByRole('button', { name: 'Ordenar', exact: true })
+  const filter = page.getByRole('button', { name: 'Filtrar', exact: true })
+  await sort.tap()
+  await expect(page.getByRole('dialog', { name: 'Ordenar' })).toBeInViewport({ ratio: 1 })
   await page.getByRole('combobox', { name: 'Ordenar por' }).selectOption('title')
   await page.getByRole('combobox', { name: 'Dirección' }).selectOption('asc')
+  await expect(page.locator('.note-row strong').first()).toHaveText('Ajustar la paleta de la colección')
+  await filter.tap()
+  await expect(page.getByRole('dialog', { name: 'Filtrar' })).toBeInViewport({ ratio: 1 })
+  await page.getByRole('combobox', { name: 'Tipo' }).selectOption('improvement')
+  await page.getByRole('combobox', { name: 'Etiqueta' }).selectOption('color')
+  // A keyboard or assistive click can arrive without a pointer press or a focus change.
+  await sort.dispatchEvent('click')
+  await expect(page.getByRole('dialog', { name: 'Filtrar' })).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Ordenar' })).toBeVisible()
   await page.getByRole('button', { name: 'Guardar vista' }).tap()
   await expect(page.getByRole('button', { name: 'Borrar vista guardada' })).toBeInViewport({ ratio: 1 })
-  await expect(page.locator('.note-row strong').first()).toHaveText('Ajustar la paleta de la colección')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(filter.getByText('2')).toBeInViewport({ ratio: 1 })
+  await expect(sort.getByText('1')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.note-row strong')).toHaveText(['Ajustar la paleta de la colección'])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
