@@ -111,6 +111,30 @@ export function errorText(t: Translate, code: string) {
     ),
     classification_failed: t('No se pudieron separar las ideas.', 'Could not separate these ideas.'),
     transcription_failed: t('No se pudo transcribir el audio.', 'Could not transcribe this audio.'),
+    classification_paused: t(
+      'La clasificación se pausó por un coste desconocido. Puedes organizar a mano o reintentar cuando el administrador la reanude.',
+      'Classification was paused due to an unknown cost. Organize manually or retry after an administrator resumes it.',
+    ),
+    classification_quota_exceeded: t(
+      'Se agotó el presupuesto mensual de clasificación. Organiza a mano o reintenta cuando tengas saldo.',
+      'Your monthly classification budget ran out. Organize manually or retry when you have more credit.',
+    ),
+    transcription_quota_exceeded: t(
+      'No quedan suficientes minutos para este audio. Se ha guardado completo y puedes reintentar más adelante.',
+      'Not enough transcription time for this recording. The full audio was saved and you can retry later.',
+    ),
+    transcription_duration_unknown: t(
+      'Se guardó el audio, pero no se pudo medir su duración para aplicar la cuota.',
+      'The audio was saved, but its duration could not be measured to check your quota.',
+    ),
+    classification_disabled: t(
+      'La clasificación está desactivada para tu cuenta. Puedes organizar a mano.',
+      'Classification is off for your account. You can organize manually.',
+    ),
+    transcription_disabled: t(
+      'La transcripción está desactivada para tu cuenta. Se ha guardado el audio.',
+      'Transcription is off for your account. The recording was saved.',
+    ),
     capture_deleted: t(
       'Este original ya se eliminó. Envía una captura nueva para guardarlo otra vez.',
       'This original was deleted. Send a new capture to save it again.',

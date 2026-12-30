@@ -1,19 +1,22 @@
+import asyncio
 import io
 import json
 import wave
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from httpx import AsyncClient, MockTransport, Request, Response
+from httpx import AsyncClient, MockTransport, ReadTimeout, Request, Response
 from sqlalchemy import update
 
-from cavilia import processing
+from cavilia import captures, processing, quotas
 from cavilia.config import settings
 from cavilia.db import sessions
-from cavilia.models import Capture, now
+from cavilia.models import AIUsage, Capture, now
 from cavilia.processing import Candidate, process_one
 
 
@@ -21,17 +24,272 @@ def stored_files(path: Path) -> list[Path]:
     return list(path.iterdir())
 
 
-def recording() -> bytes:
+def recording(frames: int = 800) -> bytes:
     stream = io.BytesIO()
     with wave.open(stream, "wb") as wav:
         wav.setparams((1, 2, 8000, 0, "NONE", "NONE"))
-        wav.writeframes(b"\0\0" * 800)
+        wav.writeframes(b"\0\0" * frames)
     return stream.getvalue()
 
 
 def provider(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
     monkeypatch.setattr(settings, key + "_base_url", "https://example.invalid/v1")
     monkeypatch.setattr(settings, key + "_model", "test")
+
+
+def mock_responses(
+    monkeypatch: pytest.MonkeyPatch, handler: Callable[[Request], Response | Awaitable[Response]]
+) -> None:
+    monkeypatch.setattr(
+        processing.httpx,
+        "AsyncClient",
+        lambda **kw: AsyncClient(transport=MockTransport(handler), **kw),
+    )
+
+
+async def my_quota(client: AsyncClient) -> dict:
+    return (await client.get("/api/auth/status")).json()["user"]["ai_quota"]
+
+
+async def limits(admin: AsyncClient, usd: str | None, minutes: int | None = None) -> None:
+    user_id = (await admin.get("/api/auth/status")).json()["user"]["id"]
+    response = await admin.put(
+        f"/api/admin/users/{user_id}/ai-quota",
+        json={"classification_limit_usd": usd, "transcription_limit_minutes": minutes},
+    )
+    assert response.status_code == 200
+
+
+def completion(**headers: str) -> Response:
+    idea = Candidate(
+        title="Idea", content="", kind="idea", tags=[], backlog_id=None, confident=False
+    )
+    return Response(
+        200,
+        headers=headers,
+        json={
+            "choices": [{"message": {"content": json.dumps({"items": [idea.model_dump()]})}}],
+            "usage": {"prompt_tokens": 1500, "completion_tokens": 50, "total_tokens": 1550},
+        },
+    )
+
+
+async def test_classification_only_spends_the_last_balance_once(
+    admin: AsyncClient, member: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider(monkeypatch, "classification")
+    await limits(admin, "0.0000000001")
+    calls = 0
+
+    async def respond(request: Request) -> Response:
+        nonlocal calls
+        calls += 1
+        assert json.loads(request.content)["stream"] is False
+        await asyncio.sleep(0)
+        return completion(**{"X-OmniRoute-Response-Cost": "0.0000000003"})
+
+    mock_responses(monkeypatch, respond)
+    for text in ("First", "Second"):
+        data = {"text": text, "request_id": str(uuid4())}
+        assert (await admin.post("/api/captures/text", json=data)).status_code == 201
+        assert (await admin.post("/api/captures/text", json=data)).status_code == 201
+    await asyncio.gather(process_one(), process_one())
+    await process_one()  # A competing worker may have left the second capture queued.
+    assert calls == 1
+    used = await my_quota(admin)
+    assert Decimal(used["classification_usd"]) == Decimal("0.0000000003")
+    assert (used["input_tokens"], used["output_tokens"]) == (1500, 50)
+    rows = (await admin.get("/api/captures")).json()
+    assert sorted(row["state"] for row in rows) == ["manual", "ready"]
+    blocked = next(row for row in rows if row["state"] == "manual")
+    assert blocked["error"] == "classification_quota_exceeded"
+    retry = f"/api/captures/{blocked['id']}/retry"
+    assert (await admin.post(retry)).status_code == 409
+    assert Decimal((await my_quota(member))["classification_usd"]) == 0
+    await member.post("/api/captures/text", json={"text": "Other", "request_id": str(uuid4())})
+    assert await process_one() and calls == 2
+    await limits(admin, None)
+    assert (await admin.post(retry)).status_code == 200
+    assert await process_one() and calls == 3
+    assert Decimal((await my_quota(admin))["classification_usd"]) == Decimal("0.0000000006")
+
+
+@pytest.mark.parametrize("cost", [None, "0.0000000000", "-1", "NaN"])
+async def test_uncertain_cost_pauses_only_classification_until_admin_review(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch, cost: str | None
+) -> None:
+    provider(monkeypatch, "classification")
+    await limits(admin, "1")
+    replies = iter(
+        [
+            completion(**{"X-OmniRoute-Response-Cost": "0.15"}),
+            completion(**({"X-OmniRoute-Response-Cost": cost} if cost is not None else {})),
+            completion(
+                **{
+                    "X-OmniRoute-Cache-Hit": "true",
+                    "X-OmniRoute-Response-Cost": "0",
+                    "X-OmniRoute-Cost-Saved": "1.25",
+                }
+            ),
+        ]
+    )
+    mock_responses(monkeypatch, lambda request: next(replies))
+    for text in ("Paid", "Unknown", "Pending"):
+        await admin.post("/api/captures/text", json={"text": text, "request_id": str(uuid4())})
+        assert await process_one()
+    assert len((await admin.get("/api/notes")).json()) == 2
+    pending = (await admin.get("/api/captures")).json()[0]
+    assert pending["error"] == "classification_paused" and pending["text"] == "Pending"
+    quota = await my_quota(admin)
+    assert quota["cost_partial"] and quota["classification_paused"]
+    user_id = (await admin.get("/api/auth/status")).json()["user"]["id"]
+    assert (await admin.post(f"/api/admin/users/{user_id}/ai-quota/resume")).status_code == 200
+    assert not await process_one()
+    assert (await admin.post(f"/api/captures/{pending['id']}/retry")).status_code == 200
+    assert await process_one()
+    quota = await my_quota(admin)
+    assert quota["cost_partial"] and not quota["classification_paused"]
+    assert Decimal(quota["classification_usd"]) == Decimal("0.15")
+    assert quota["input_tokens"] == 4500
+
+
+async def test_classification_accounts_even_for_invalid_or_lost_responses(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider(monkeypatch, "classification")
+    await limits(admin, "2")
+    bad = Response(
+        200,
+        text="not json",
+        headers={
+            "X-OmniRoute-Response-Cost": "0.01",
+            "X-OmniRoute-Tokens-In": "32",
+            "X-OmniRoute-Tokens-Out": "4",
+        },
+    )
+    mock_responses(monkeypatch, lambda request: bad)
+    data = {"text": "Still private", "request_id": str(uuid4())}
+    capture = (await admin.post("/api/captures/text", json=data)).json()
+    assert await process_one()
+    usage = await my_quota(admin)
+    assert (usage["input_tokens"], usage["output_tokens"]) == (32, 4)
+    assert Decimal(usage["classification_usd"]) == Decimal("0.01")
+    assert not usage["cost_partial"]
+
+    def timeout(request: Request) -> Response:
+        raise ReadTimeout("Response lost", request=request)
+
+    mock_responses(monkeypatch, timeout)
+    assert (await admin.post(f"/api/captures/{capture['id']}/retry")).status_code == 200
+    assert await process_one()
+    assert (await my_quota(admin))["classification_paused"]
+    assert (await admin.get("/api/captures")).json()[0]["state"] == "failed"
+
+
+async def test_deleted_original_cannot_erase_spend_or_charge_the_new_month(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider(monkeypatch, "classification")
+    await limits(admin, "0.1")
+    before = now() - timedelta(days=32)
+    monkeypatch.setattr(quotas, "now", lambda: before)
+    month = quotas.current_month()
+    data = {"text": "Private", "request_id": str(uuid4())}
+    capture = (await admin.post("/api/captures/text", json=data)).json()
+
+    async def respond(request: Request) -> Response:
+        assert (await admin.delete(f"/api/captures/{capture['id']}")).status_code == 204
+        monkeypatch.setattr(quotas, "now", now)
+        return completion(**{"X-OmniRoute-Response-Cost": "0.12"})
+
+    mock_responses(monkeypatch, respond)
+    assert await process_one()
+    assert (await admin.get("/api/notes")).json() == []
+    assert Decimal((await my_quota(admin))["classification_usd"]) == 0
+    owner_id = (await admin.get("/api/auth/status")).json()["user"]["id"]
+    async with sessions() as db:
+        usage = await db.get(AIUsage, (owner_id, month))
+        assert usage and usage.classification_usd == Decimal("0.12")
+        assert usage.classification_key is None
+
+
+async def test_interruption_after_dispatch_requires_review_before_reclaim(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider(monkeypatch, "classification")
+    await limits(admin, "5")
+    await admin.post("/api/captures/text", json={"text": "Pending", "request_id": str(uuid4())})
+    job = await processing.claim()
+    assert job and await quotas.authorize_attempt(job)
+    expired = now() - timedelta(minutes=1)
+    async with sessions.begin() as db:
+        await db.execute(update(Capture).values(lease_until=expired))
+        await db.execute(update(AIUsage).values(lease_until=expired))
+    mock_responses(monkeypatch, lambda request: pytest.fail("Cannot spend before review"))
+    assert await process_one()
+    usage = await my_quota(admin)
+    assert usage["cost_partial"] and usage["classification_paused"]
+    assert (await admin.get("/api/captures")).json()[0]["error"] == "classification_paused"
+
+
+async def test_transcription_quota_checks_the_entire_audio_and_preserves_the_transcript(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider(monkeypatch, "transcription")
+    provider(monkeypatch, "classification")
+    await limits(admin, "0", 1)
+    calls = []
+
+    def respond(request: Request) -> Response:
+        calls.append(request.url.path)
+        if request.url.path.endswith("transcriptions"):
+            return Response(200, json={"text": "Transcribed once"})
+        return completion(**{"X-OmniRoute-Response-Cost": "0.001"})
+
+    mock_responses(monkeypatch, respond)
+    await admin.post(f"/api/captures/audio/{uuid4()}", content=recording(479_200))
+    assert await process_one()
+    assert await process_one()
+    assert (await my_quota(admin))["transcription_ms"] == 59_900
+    row = (await admin.get("/api/captures")).json()[0]
+    assert row["error"] == "classification_disabled" and row["transcript"] == "Transcribed once"
+    extra = (await admin.post(f"/api/captures/audio/{uuid4()}", content=recording(1600))).json()
+    assert await process_one()
+    row = (await admin.get("/api/captures")).json()[0]
+    assert row["has_audio"] and row["error"] == "transcription_quota_exceeded"
+    assert (await admin.post(f"/api/captures/{extra['id']}/retry")).status_code == 409
+    voice = (await admin.post(f"/api/captures/audio/{uuid4()}", content=recording())).json()
+    async with sessions.begin() as db:
+        await db.execute(
+            update(Capture).where(Capture.id == voice["id"]).values(audio_duration_ms=None)
+        )
+    assert await process_one()
+    assert await process_one()
+    await limits(admin, "0.1", 1)
+    assert (await admin.post(f"/api/captures/{voice['id']}/retry")).status_code == 200
+    assert await process_one()
+    assert calls == ["/v1/audio/transcriptions", "/v1/audio/transcriptions", "/v1/chat/completions"]
+    assert (await my_quota(admin))["transcription_ms"] == 60_000
+    assert (await admin.get("/api/captures")).json()[0]["state"] == "ready"
+
+
+async def test_unknown_duration_needs_an_unlimited_account_or_a_fresh_measurement(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider(monkeypatch, "transcription")
+    await limits(admin, None, 5)
+    with monkeypatch.context() as probe:
+        probe.setattr(captures, "audio_duration", lambda path, duration: None)
+        mock_responses(probe, lambda request: pytest.fail("Cannot verify duration"))
+        voice = (await admin.post(f"/api/captures/audio/{uuid4()}", content=recording())).json()
+        assert await process_one()
+    pending = (await admin.get("/api/captures")).json()[0]
+    assert pending["error"] == "transcription_duration_unknown" and pending["has_audio"]
+    assert (await my_quota(admin))["transcription_ms"] == 0
+    mock_responses(monkeypatch, lambda request: Response(200, json={"text": "Measured"}))
+    assert (await admin.post(f"/api/captures/{voice['id']}/retry")).status_code == 200
+    assert await process_one()
+    assert (await my_quota(admin))["transcription_ms"] == 100
 
 
 async def test_private_audio_size_and_idempotency(
@@ -45,6 +303,7 @@ async def test_private_audio_size_and_idempotency(
     capture = (await admin.post(path, content=data)).json()
     assert capture["state"] == "manual"
     assert capture["audio_bytes"] == len(data)
+    assert capture["audio_duration_ms"] == 100
     assert (await admin.post(path, content=recording())).json() == capture
     assert (await admin.get("/api/captures")).json() == [capture]
     assert len(stored_files(tmp_path)) == 1
@@ -154,12 +413,17 @@ async def test_delete_while_processing_discards_late_results(
     monkeypatch.setattr(processing, "transcribe", AsyncMock(return_value="A voice note"))
     assert await process_one()
 
-    async def classify(text: str, choices: list[processing.Choice]) -> list[Candidate]:
+    async def classify(job: Capture, choices: list[processing.Choice]) -> list[Candidate]:
         assert (await admin.delete(f"{url}/transcript")).status_code == 409
         assert (await admin.delete(url)).status_code == 204
         return [
             Candidate(
-                backlog_id=None, confident=False, title=text, content="", kind="idea", tags=[]
+                backlog_id=None,
+                confident=False,
+                title=job.transcript,
+                content="",
+                kind="idea",
+                tags=[],
             )
         ]
 
@@ -188,7 +452,7 @@ async def test_mixed_capture_requires_explicit_share_and_keeps_original_private(
     monkeypatch.setattr(processing, "transcribe", transcribe)
     assert await process_one()
 
-    async def predict(text: str, choices: list[processing.Choice]) -> list[Candidate]:
+    async def predict(job: Capture, choices: list[processing.Choice]) -> list[Candidate]:
         assert len(choices) == 2
         await admin.put(
             f"/api/backlogs/{spaces[1]['id']}/members",
@@ -301,11 +565,7 @@ async def test_compatible_providers_keep_transcript_when_classification_needs_re
         result = "not valid JSON" if len(calls) == 2 else json.dumps(ideas)
         return Response(200, json={"choices": [{"message": {"content": result}}]})
 
-    monkeypatch.setattr(
-        processing.httpx,
-        "AsyncClient",
-        lambda **kw: AsyncClient(transport=MockTransport(provider_response), **kw),
-    )
+    mock_responses(monkeypatch, provider_response)
     capture = (await admin.post(f"/api/captures/audio/{uuid4()}", content=data)).json()
     assert await process_one()
     transcribed = (await admin.get("/api/captures")).json()[0]
@@ -322,6 +582,9 @@ async def test_compatible_providers_keep_transcript_when_classification_needs_re
     note = (await admin.get("/api/notes")).json()[0]
     assert note["backlog_id"] == space["id"] and note["tags"] == ["light"]
     assert calls.count("/v1/audio/transcriptions") == 1
+    quota = await my_quota(admin)
+    assert quota["cost_partial"] and not quota["classification_paused"]
+    assert quota["transcription_ms"] == 100
 
 
 async def test_classification_isolates_non_owned_backlogs_and_shared_tags(
@@ -414,7 +677,7 @@ async def test_classification_isolates_non_owned_backlogs_and_shared_tags(
 
     seen_choices: list[processing.Choice] = []
 
-    async def predict(text: str, choices: list[processing.Choice]) -> list[Candidate]:
+    async def predict(job: Capture, choices: list[processing.Choice]) -> list[Candidate]:
         seen_choices.extend(choices)
         return [
             Candidate(

@@ -1,5 +1,6 @@
 import asyncio
 from datetime import timedelta
+from decimal import Decimal
 from unittest.mock import AsyncMock
 
 import pytest
@@ -24,6 +25,41 @@ async def test_first_admin_is_atomic() -> None:
         assert sorted(r.status_code for r in responses) == [201, 409]
         users = [(await c.get("/api/auth/status")).json()["user"] for c in (first, second)]
         assert sum(bool(u and u["is_admin"]) for u in users) == 1
+
+
+async def test_only_admin_manages_independent_ai_limits(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    users = (await admin.get("/api/admin/users")).json()
+    owner, guest = users
+    assert owner["ai_quota"]["classification_limit_usd"] is None
+    assert guest["ai_quota"]["transcription_limit_minutes"] is None
+    path = f"/api/admin/users/{guest['id']}/ai-quota"
+    limits = {"classification_limit_usd": "1.2345678901", "transcription_limit_minutes": 0}
+    async with browser() as anonymous:
+        assert (await anonymous.put(path, json=limits)).status_code == 401
+    assert (await member.put(path, json=limits)).status_code == 403
+    assert (await member.post(path + "/resume")).status_code == 403
+    assert (await admin.put("/api/admin/users/9999/ai-quota", json=limits)).status_code == 404
+    for invalid in [
+        {"classification_limit_usd": "-0.01"},
+        {"classification_limit_usd": "0.00000000001"},
+        {"classification_limit_usd": "NaN"},
+        {"transcription_limit_minutes": -1},
+        {"transcription_limit_minutes": True},
+        {"classification_usd": 0},
+        {"is_admin": True},
+    ]:
+        assert (await admin.put(path, json={**limits, **invalid})).status_code == 422
+
+    saved = await admin.put(path, json=limits)
+    assert saved.status_code == 200
+    mine = (await member.get("/api/auth/status")).json()["user"]["ai_quota"]
+    assert mine == saved.json()["ai_quota"]
+    assert Decimal(mine["classification_limit_usd"]) == Decimal("1.2345678901")
+    assert mine["transcription_limit_minutes"] == 0
+    assert (await admin.get("/api/admin/users")).json() == [owner, saved.json()]
+    assert (await admin.get("/api/auth/status")).json()["user"] == owner
 
 
 async def test_roles_board_archive_and_review(admin: AsyncClient, member: AsyncClient) -> None:

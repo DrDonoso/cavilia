@@ -74,6 +74,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{user_id}/ai-quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Quota */
+        put: operations["set_quota_api_admin_users__user_id__ai_quota_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/ai-quota/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Classification */
+        post: operations["resume_classification_api_admin_users__user_id__ai_quota_resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/accept": {
         parameters: {
             query?: never;
@@ -633,6 +667,7 @@ export interface components {
         };
         /** Account */
         Account: {
+            ai_quota: components["schemas"]["QuotaView"];
             /** Email */
             email: string | null;
             /** Google Linked */
@@ -722,6 +757,8 @@ export interface components {
         CaptureView: {
             /** Audio Bytes */
             audio_bytes: number | null;
+            /** Audio Duration Ms */
+            audio_duration_ms: number | null;
             /**
              * Created At
              * Format: date-time
@@ -1001,6 +1038,41 @@ export interface components {
              */
             locale: "en" | "es";
         };
+        /** QuotaLimits */
+        QuotaLimits: {
+            /** Classification Limit Usd */
+            classification_limit_usd: number | string | null;
+            /** Transcription Limit Minutes */
+            transcription_limit_minutes: number | null;
+        };
+        /** QuotaView */
+        QuotaView: {
+            /** Classification Limit Usd */
+            classification_limit_usd: null | string;
+            /** Classification Paused */
+            classification_paused: boolean;
+            /** Classification Usd */
+            classification_usd: string;
+            /** Cost Partial */
+            cost_partial: boolean;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Resets On
+             * Format: date
+             */
+            resets_on: string;
+            /** Tokens Partial */
+            tokens_partial: boolean;
+            /** Transcription Limit Minutes */
+            transcription_limit_minutes: number | null;
+            /** Transcription Ms */
+            transcription_ms: number;
+            /** Transcription Partial */
+            transcription_partial: boolean;
+        };
         /** SavedView */
         SavedView: {
             /** Board */
@@ -1245,6 +1317,72 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorMessage"];
+                };
+            };
+        };
+    };
+    set_quota_api_admin_users__user_id__ai_quota_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotaLimits"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorMessage"];
+                };
+            };
+        };
+    };
+    resume_classification_api_admin_users__user_id__ai_quota_resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

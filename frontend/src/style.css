@@ -1622,6 +1622,54 @@ dialog::backdrop {
   min-height: 33px;
   padding: 5px 8px;
 }
+.quota-account {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.quota-account .person {
+  border: 0;
+}
+.quota-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.quota-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 550;
+  margin-bottom: 4px;
+}
+.quota-label svg {
+  color: var(--accent);
+}
+.quota-summary progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 7px 0;
+  accent-color: var(--accent);
+}
+.quota-review {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.quota-review button {
+  margin-left: auto;
+}
 .news h3 {
   margin: 14px 0 12px;
   font-size: 15px;
@@ -1871,6 +1919,16 @@ dialog::backdrop {
   }
   .settings .list-bar {
     flex-wrap: wrap;
+  }
+  .quota-account .person,
+  .quota-review {
+    flex-wrap: wrap;
+  }
+  .quota-account .person .clip {
+    flex-basis: 45%;
+  }
+  .quota-account .person button {
+    margin-left: auto;
   }
   .icon {
     min-width: 34px;

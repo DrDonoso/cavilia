@@ -352,14 +352,15 @@ export function CaptureRow({
   }
   const parts: Deletion[] = canSplit ? ['audio', 'transcript', 'original'] : ['original']
   const selection = deleting && parts.includes(deleting) ? deleting : null
+  const retryButton = pending && retry && (
+    <button className="quiet small" disabled={action.pending} onClick={() => update('retry')}>
+      <RotateCw />
+      {t('Reintentar', 'Retry')}
+    </button>
+  )
   const controls = (
     <>
-      {pending && retry && (
-        <button className="quiet small" disabled={action.pending} onClick={() => update('retry')}>
-          <RotateCw />
-          {t('Reintentar', 'Retry')}
-        </button>
-      )}
+      {retryButton}
       {pending && !archive && (
         <button className="quiet small" onClick={() => update('dismiss')} disabled={action.pending}>
           <Inbox />
@@ -437,6 +438,7 @@ export function CaptureRow({
         {controls}
       </ActionMenu>
       <Alert error={selection ? null : action.error || source.error} />
+      {!expanded && source.state === 'manual' && source.error && retryButton}
       {(expanded || source.state === 'failed') && (
         <div className="detail-panel">
           <OriginalContent source={source} />

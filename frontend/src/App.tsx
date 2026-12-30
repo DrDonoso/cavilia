@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
-import { api, type Account, type Backlog, type Capture, type Note, type Status } from './api/client'
+import { api, sessionQuery, type Account, type Backlog, type Capture, type Note, type Status } from './api/client'
 import { Auth } from './Auth'
 import { browserLocale, LocaleContext, useLocale } from './locale'
 import { Alert, Brand, Dialog, Loading, Notice, useAction } from './ui'
@@ -29,7 +29,7 @@ import { WhatsNew } from './whatsNew/WhatsNew'
 
 export function App() {
   const [language, setLanguage] = useState(browserLocale)
-  const session = useQuery({ queryKey: ['session'], queryFn: () => api<Status>('/auth/status') })
+  const session = useQuery(sessionQuery)
   const locale = session.data?.user?.locale ?? language
   useEffect(() => {
     document.documentElement.lang = locale

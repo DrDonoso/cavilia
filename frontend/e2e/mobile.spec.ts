@@ -2,6 +2,19 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 test.use({ locale: 'es-ES' })
 
+test('las cuotas se editan en móvil con coma decimal y minutos independientes', async ({ page }) => {
+  await page.goto('/admin')
+  const account = page.getByRole('article', { name: '@alex' })
+  await account.getByRole('button', { name: 'Editar cuotas de @alex' }).tap()
+  const dialog = page.getByRole('dialog', { name: 'Cuotas de IA de @alex' })
+  await dialog.getByRole('textbox', { name: /Clasificación/ }).fill('1,25')
+  await dialog.getByRole('spinbutton', { name: /Transcripción/ }).fill('15')
+  await dialog.getByRole('button', { name: 'Guardar cuotas' }).tap()
+  await expect(account).toContainText('0,00 USD / 1,25 USD')
+  await expect(account).toContainText('0 min / 15 min')
+  await expect(account.getByRole('button', { name: 'Editar cuotas de @alex' })).toBeInViewport({ ratio: 1 })
+})
+
 test('mantener pulsado abre el panel sin activar la fila y mover el dedo lo cancela', async ({
   page,
   browserName,
