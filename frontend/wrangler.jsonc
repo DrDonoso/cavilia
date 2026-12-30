@@ -2,6 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cavilia-demo",
   "compatibility_date": "2026-06-01",
+  // Only the custom domain serves the demo. Without these, Wrangler turns workers.dev back on and
+  // Cloudflare posts a preview address on every pull request.
+  "workers_dev": false,
+  "preview_urls": false,
   "previews": {},
   "assets": {
     "directory": "./dist-demo",
