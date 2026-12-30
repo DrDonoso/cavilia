@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/DrDonoso/cavilia/security/advisories/new
+    about: Report vulnerabilities privately, never in a public issue.
+  - name: Try the live demo
+    url: https://demo.cavilia.drdonoso.com
+    about: Explore Cavilia with sample content, for example to check whether a problem also happens there.
