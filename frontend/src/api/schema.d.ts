@@ -314,6 +314,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backlogs/{backlog_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save View */
+        put: operations["save_view_api_backlogs__backlog_id__view_put"];
+        post?: never;
+        /** Delete View */
+        delete: operations["delete_view_api_backlogs__backlog_id__view_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/captures": {
         parameters: {
             query?: never;
@@ -482,6 +500,23 @@ export interface paths {
         post?: never;
         /** Discard Proposal */
         delete: operations["discard_proposal_api_notes__note_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notes/{note_id}/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Move Card */
+        put: operations["move_card_api_notes__note_id__position_put"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -670,6 +705,7 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "editor" | "reader";
+            saved_view: components["schemas"]["SavedView"] | null;
             /** Shared */
             shared: boolean;
             /** Title */
@@ -706,6 +742,22 @@ export interface components {
             text: string | null;
             /** Transcript */
             transcript: string | null;
+        };
+        /** CardMove */
+        CardMove: {
+            /** Anchor Id */
+            anchor_id: number | null;
+            /** Backlog Id */
+            backlog_id: number;
+            /** Column Id */
+            column_id: string;
+            /** From Column Id */
+            from_column_id: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "before" | "after";
         };
         /** Collaborator */
         Collaborator: {
@@ -907,6 +959,8 @@ export interface components {
             author: boolean;
             /** Backlog Id */
             backlog_id: number | null;
+            /** Board Position */
+            board_position: number | null;
             /** Capture Id */
             capture_id: number | null;
             /** Column Id */
@@ -946,6 +1000,25 @@ export interface components {
              * @enum {string}
              */
             locale: "en" | "es";
+        };
+        /** SavedView */
+        SavedView: {
+            /** Board */
+            board: boolean;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "asc" | "desc";
+            /** Kind */
+            kind: ("idea" | "task" | "improvement" | "bug" | "reminder") | null;
+            /**
+             * Sort By
+             * @enum {string}
+             */
+            sort_by: "created_at" | "updated_at" | "title" | "kind" | "column_id" | "tags" | "reviewed" | "content";
+            /** Tag */
+            tag: string | null;
         };
         /** Status */
         Status: {
@@ -1701,6 +1774,68 @@ export interface operations {
             };
         };
     };
+    save_view_api_backlogs__backlog_id__view_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backlog_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedView"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorMessage"];
+                };
+            };
+        };
+    };
+    delete_view_api_backlogs__backlog_id__view_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backlog_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorMessage"];
+                };
+            };
+        };
+    };
     list_captures_api_captures_get: {
         parameters: {
             query?: never;
@@ -2083,6 +2218,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorMessage"];
+                };
+            };
+        };
+    };
+    move_card_api_notes__note_id__position_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardMove"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {

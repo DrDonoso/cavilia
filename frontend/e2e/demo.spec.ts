@@ -104,6 +104,111 @@ test('dragging with a mouse does not reveal or trigger touch actions', async ({ 
   await expect(row).toContainText('A reading nook by the window')
 })
 
+test('sorting a filtered list and explicitly saving the view leaves searches transient', async ({ page }) => {
+  await page.goto('/b/2')
+  const titles = page.locator('.note-row strong')
+  await expect(titles.first()).toHaveText('Illustrated neighborhood map')
+  const sort = page.getByRole('button', { name: 'Sort', exact: true })
+  await sort.click()
+  const field = page.getByRole('combobox', { name: 'Sort by' })
+  await field.selectOption('title')
+  await expect(titles.first()).toHaveText('Refine the collection palette')
+  await page.getByRole('combobox', { name: 'Direction' }).selectOption('asc')
+  await page.getByRole('button', { name: 'Filter', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Type' }).selectOption('task')
+  await expect(titles).toHaveText(['Book the print studio', 'Order paper samples', 'Photograph the process'])
+  await page.getByRole('combobox', { name: 'Tag' }).selectOption('photo')
+  const search = page.getByRole('searchbox')
+  await search.fill('not part of the view')
+  await expect(titles).toHaveCount(0)
+  const board = page.getByRole('button', { name: 'Board', exact: true })
+  await board.click()
+  await expect(sort).toHaveCount(0)
+  const save = page.waitForRequest('**/api/backlogs/2/view')
+  await page.getByRole('button', { name: 'Save view' }).click()
+  expect((await save).postDataJSON()).toEqual({
+    board: true,
+    sort_by: 'title',
+    direction: 'asc',
+    kind: 'task',
+    tag: 'photo',
+  })
+  await expect(page.getByRole('button', { name: 'Saved view', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByRole('link', { name: 'All notes' }).click()
+  await expect(sort).toHaveCount(0)
+  await page.getByRole('link', { name: /Design studio/ }).click()
+  await expect(board).toHaveAttribute('aria-pressed', 'true')
+  await expect(search).toHaveValue('')
+  await expect(page.locator('.card-title')).toHaveText(['Photograph the process'])
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await sort.click()
+  await expect(field).toHaveValue('title')
+  await expect(page.getByRole('combobox', { name: 'Direction' })).toHaveValue('asc')
+  await page.getByRole('button', { name: 'Delete saved view' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete saved view' }).click()
+  await expect(titles).toHaveCount(6)
+  await expect(titles.first()).toHaveText('Illustrated neighborhood map')
+})
+
+test('card drops use visible neighbors and the menu works without dragging', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 950 })
+  await page.goto('/b/2')
+  await page.getByRole('button', { name: 'Board', exact: true }).click()
+  const board = page.locator('.board')
+  const todo = board.locator('.lane').first()
+  const cards = todo.locator('.card')
+  const titles = todo.locator('.card-title')
+  const map = 'Illustrated neighborhood map'
+  const paper = 'Order paper samples'
+  const collection = 'Reference collection'
+  let writes = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/position')) writes++
+  })
+  await expect(titles).toHaveText([map, paper])
+  const point = await cards.first().evaluate((item) => {
+    const rect = item.getBoundingClientRect()
+    return { x: rect.left + 30, y: rect.top + 15 }
+  })
+  await cards.last().hover()
+  await page.mouse.down()
+  await page.mouse.move(point.x, point.y, { steps: 4 })
+  await expect(cards.first()).toHaveAttribute('data-drop', 'before')
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(board.locator('[data-drop], .moving')).toHaveCount(0)
+  await cards.first().dragTo(cards.first(), { targetPosition: { x: 25, y: 15 } })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(titles).toHaveText([map, paper])
+  expect(writes).toBe(0)
+
+  await cards.last().dragTo(cards.first())
+  await expect(titles).toHaveText([paper, map])
+  await expect(board).toHaveAttribute('aria-busy', 'false')
+  await cards.first().press('Shift+F10')
+  const menu = page.getByRole('dialog', { name: 'Note actions' })
+  await expect(menu.getByRole('button', { name: 'Move up' })).toBeDisabled()
+  await menu.getByRole('button', { name: 'Move down' }).press('Enter')
+  await expect(titles).toHaveText([map, paper])
+  await expect(board).toHaveAttribute('aria-busy', 'false')
+
+  await page.getByText(collection).dragTo(cards.last())
+  await expect(titles).toHaveText([map, paper, collection])
+  await expect(board).toHaveAttribute('aria-busy', 'false')
+  await page.getByRole('button', { name: 'Filter', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Type' }).selectOption('idea')
+  await expect(titles).toHaveText([map, collection])
+  await cards.last().dragTo(cards.first())
+  await expect(titles).toHaveText([collection, map])
+  await expect(board).toHaveAttribute('aria-busy', 'false')
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(titles).toHaveText([collection, map, paper])
+  expect(writes).toBe(4)
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await expect(page.locator('.note-row strong').first()).toHaveText(map)
+})
+
 test('note actions follow review and archive state across lists and board cards', async ({ page }) => {
   await page.goto('/')
   const title = page.getByText('A reading nook by the window')

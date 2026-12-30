@@ -3,9 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import {
   Archive,
   ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   ArrowUpRight,
   AudioLines,
   Bell,
+  Bookmark,
+  BookmarkCheck,
   Bug,
   Check,
   CircleDashed,
@@ -28,11 +33,22 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { api, type Backlog, type Kind, type Models, type Note } from './api/client'
+import {
+  api,
+  type Backlog,
+  type CardMove,
+  type Kind,
+  type Models,
+  type Note,
+  type SavedView,
+} from './api/client'
 import { BacklogLink } from './Backlogs'
+import { useCardDrag, type CardTarget } from './cardDrag'
 import { CaptureBox, CaptureRow, OriginalContent } from './Capture'
 import { ActionMenu, useContextMenu } from './ContextMenu'
+import type { DragPress } from './drag'
 import { columnName, kindLabels, useLocale } from './locale'
+import { columnCards, defaultView, placeCard, sortNotes } from './noteOrder'
 import { SwipeRow, type RowAction } from './SwipeRow'
 import { Alert, CheckRow, ConfirmDelete, Dialog, useAction } from './ui'
 import { useWorkspace, type EditorTarget } from './workspace'
@@ -78,16 +94,74 @@ function fitTextarea(element: HTMLTextAreaElement | null, expand: boolean) {
   element.style.height = `${element.scrollHeight}px`
 }
 
-export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
+function SortOptions({ view, change }: { view: SavedView; change: (view: SavedView) => void }) {
   const { t } = useLocale()
+  const options: [SavedView['sort_by'], string][] = [
+    ['created_at', t('Fecha de creación', 'Created')],
+    ['updated_at', t('Última modificación', 'Last modified')],
+    ['title', t('Título', 'Title')],
+    ['kind', t('Tipo', 'Type')],
+    ['column_id', t('Estado', 'Status')],
+    ['tags', t('Etiquetas', 'Tags')],
+    ['reviewed', t('Revisada o pendiente', 'Review status')],
+    ['content', t('Contenido', 'Content')],
+  ]
+  return (
+    <div className="filters sort-options">
+      <select
+        aria-label={t('Ordenar por', 'Sort by')}
+        value={view.sort_by}
+        onChange={(e) => change({ ...view, sort_by: options[e.target.selectedIndex][0] })}
+      >
+        {options.map(([field, label]) => (
+          <option key={field} value={field}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label={t('Dirección', 'Direction')}
+        value={view.direction}
+        onChange={(e) => change({ ...view, direction: e.target.value === 'asc' ? 'asc' : 'desc' })}
+      >
+        <option value="asc">{t('Ascendente', 'Ascending')}</option>
+        <option value="desc">{t('Descendente', 'Descending')}</option>
+      </select>
+      {(view.sort_by !== defaultView.sort_by || view.direction !== defaultView.direction) && (
+        <button
+          className="icon"
+          aria-label={t('Restablecer orden', 'Reset sort')}
+          onClick={() => change({ ...view, sort_by: defaultView.sort_by, direction: defaultView.direction })}
+        >
+          <X />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
+  const { t, locale } = useLocale()
   const { user, notes, captures, openBacklog, openNote, refresh, notify } = useWorkspace()
   const navigate = useNavigate()
   const leaveAction = useAction()
   const [leavingId, setLeavingId] = useState<number | null>(null)
-  const [board, showBoard] = useState(false)
-  const [filters, toggleFilters] = useState(false)
-  const [kind, setKind] = useState('')
-  const [tag, setTag] = useState('')
+  const saved = backlog?.saved_view
+  const [draft, setView] = useState<SavedView | null>(null)
+  const view = draft ?? saved ?? defaultView
+  const { board, kind, tag, sort_by, direction } = view
+  const sorted = sort_by !== defaultView.sort_by || direction !== defaultView.direction
+  const unchanged =
+    saved?.board === board &&
+    saved.kind === kind &&
+    saved.tag === tag &&
+    saved.sort_by === sort_by &&
+    saved.direction === direction
+  const saveLabel = unchanged ? t('Vista guardada', 'Saved view') : t('Guardar vista', 'Save view')
+  const viewAction = useAction()
+  const [deletingView, confirmDeleteView] = useState(false)
+  const [filters, toggleFilters] = useState(Boolean(kind || tag))
+  const [sorting, toggleSorting] = useState(false)
   const [query, setQuery] = useState('')
   const inbox = mode === 'inbox'
   const leaving = Boolean(backlog && leavingId === backlog.id)
@@ -103,10 +177,12 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
     if (inbox) return !n.reviewed
     return !backlog || n.backlog_id === backlog.id
   })
-  const tags = [...new Set(relevant.flatMap((n) => n.tags))].sort()
-  const visible = relevant.filter(
+  const tags = new Set(relevant.flatMap((n) => n.tags))
+  if (tag) tags.add(tag)
+  const matching = relevant.filter(
     (n) => (!kind || n.kind === kind) && (!tag || n.tags.includes(tag)) && matches(n, query),
   )
+  const visible = backlog && !board && sorted ? sortNotes(matching, view, backlog.columns, locale) : matching
   const raw =
     inbox && !kind && !tag
       ? captures.filter(
@@ -119,9 +195,22 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
       : []
   const filtered = Boolean(kind || tag || query)
   function clear() {
-    setKind('')
+    setView({ ...view, kind: null, tag: null })
     setQuery('')
-    setTag('')
+  }
+  function saveView(space: Backlog, next: SavedView | null) {
+    void viewAction.run(async () => {
+      await api(`/backlogs/${space.id}/view`, next ? 'PUT' : 'DELETE', next ?? undefined)
+      await refresh()
+      if (!next) {
+        confirmDeleteView(false)
+        toggleFilters(false)
+        toggleSorting(false)
+        setQuery('')
+      }
+      setView((current) => (current === draft ? null : current))
+      notify(next ? t('Vista guardada', 'View saved') : t('Vista eliminada', 'View deleted'))
+    })
   }
   return (
     <section>
@@ -181,11 +270,11 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
       <div className="list-bar">
         {backlog ? (
           <div className="tabs">
-            <button aria-pressed={!board} onClick={() => showBoard(false)}>
+            <button aria-pressed={!board} onClick={() => setView({ ...view, board: false })}>
               <List />
               {t('Lista', 'List')}
             </button>
-            <button aria-pressed={board} onClick={() => showBoard(true)}>
+            <button aria-pressed={board} onClick={() => setView({ ...view, board: true })}>
               <Columns3 />
               {t('Tablero', 'Board')}
             </button>
@@ -200,7 +289,7 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
             <span className="count">{raw.length + visible.length}</span>
           </h2>
         )}
-        <div className="actions">
+        <div className={backlog ? 'actions view-tools' : 'actions'}>
           <button
             className={`quiet small ${filtered ? 'selected' : ''}`}
             aria-label={t('Filtrar', 'Filter')}
@@ -210,14 +299,72 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
             <ListFilter />
             <span className="desktop">{t('Filtrar', 'Filter')}</span>
           </button>
+          {backlog && !board && (
+            <button
+              className={`quiet small ${sorted ? 'selected' : ''}`}
+              aria-label={t('Ordenar', 'Sort')}
+              aria-expanded={sorting}
+              onClick={() => toggleSorting(!sorting)}
+            >
+              <ArrowUpDown />
+              <span className="desktop">{t('Ordenar', 'Sort')}</span>
+            </button>
+          )}
+          {backlog && (
+            <div className="view-save">
+              <button
+                className={`quiet small ${unchanged ? 'selected' : ''}`}
+                aria-label={saveLabel}
+                title={saveLabel}
+                disabled={viewAction.pending || unchanged}
+                onClick={() => saveView(backlog, view)}
+              >
+                {unchanged ? <BookmarkCheck /> : <Bookmark />}
+                <span className="desktop">{saveLabel}</span>
+              </button>
+              {saved && (
+                <button
+                  className="icon"
+                  title={t('Borrar vista guardada', 'Delete saved view')}
+                  aria-label={t('Borrar vista guardada', 'Delete saved view')}
+                  disabled={viewAction.pending}
+                  onClick={() => confirmDeleteView(true)}
+                >
+                  <X />
+                </button>
+              )}
+            </div>
+          )}
           {mode !== 'archive' && !inbox && backlog?.role !== 'reader' && (
-            <button className="secondary small" onClick={() => openNote({ backlog })}>
+            <button
+              className="secondary small new-note"
+              aria-label={t('Nota', 'Note')}
+              onClick={() => openNote({ backlog })}
+            >
               <Plus />
-              {t('Nota', 'Note')}
+              <span>{t('Nota', 'Note')}</span>
             </button>
           )}
         </div>
       </div>
+      {deletingView && backlog ? (
+        <ConfirmDelete
+          title={t('Borrar vista guardada', 'Delete saved view')}
+          item={backlog.title}
+          action={viewAction}
+          onClose={() => confirmDeleteView(false)}
+          onConfirm={() => saveView(backlog, null)}
+        >
+          <p>
+            {t(
+              'Volverás a la lista sin filtros, con las notas más recientes primero. El tablero no cambiará.',
+              'You’ll return to the unfiltered list, newest first. The board won’t change.',
+            )}
+          </p>
+        </ConfirmDelete>
+      ) : (
+        <Alert error={viewAction.error} />
+      )}
       {filters && (
         <div className="filters">
           <input
@@ -227,7 +374,11 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
             aria-label={t('Buscar en la vista', 'Search this view')}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <select aria-label={t('Tipo', 'Type')} value={kind} onChange={(e) => setKind(e.target.value)}>
+          <select
+            aria-label={t('Tipo', 'Type')}
+            value={kind ?? ''}
+            onChange={(e) => setView({ ...view, kind: kinds.find((k) => k === e.target.value) ?? null })}
+          >
             <option value="">{t('Todos los tipos', 'All types')}</option>
             {kinds.map((k) => (
               <option key={k} value={k}>
@@ -235,9 +386,13 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
               </option>
             ))}
           </select>
-          <select aria-label={t('Etiqueta', 'Tag')} value={tag} onChange={(e) => setTag(e.target.value)}>
+          <select
+            aria-label={t('Etiqueta', 'Tag')}
+            value={tag ?? ''}
+            onChange={(e) => setView({ ...view, tag: e.target.value || null })}
+          >
             <option value="">{t('Todas las etiquetas', 'All tags')}</option>
-            {tags.map((item) => (
+            {[...tags].sort().map((item) => (
               <option key={item} value={item}>
                 #{item}
               </option>
@@ -250,6 +405,7 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           )}
         </div>
       )}
+      {backlog && !board && sorting && <SortOptions view={view} change={setView} />}
       {board && backlog ? (
         <Board backlog={backlog} notes={visible} />
       ) : (
@@ -318,7 +474,13 @@ function useNoteActions(close?: () => void) {
   return { action, finish, archive, discard }
 }
 
-function useNoteMenu(note: Note, onOpen?: () => void) {
+interface CardActions {
+  press: DragPress
+  up?: () => void
+  down?: () => void
+}
+
+function useNoteMenu(note: Note, onOpen?: () => void, moves?: CardActions) {
   const { t } = useLocale()
   const { backlogs, openNote, refresh } = useWorkspace()
   const { action, archive, discard } = useNoteActions()
@@ -370,6 +532,18 @@ function useNoteMenu(note: Note, onOpen?: () => void) {
           <NotebookPen />
           {t('Abrir nota', 'Open note')}
         </button>
+        {moves && (
+          <>
+            <button onClick={moves.up} disabled={action.pending || !moves.up}>
+              <ArrowUp />
+              {t('Subir', 'Move up')}
+            </button>
+            <button onClick={moves.down} disabled={action.pending || !moves.down}>
+              <ArrowDown />
+              {t('Bajar', 'Move down')}
+            </button>
+          </>
+        )}
         {[review, filing, removal].map(
           (item) =>
             item && (
@@ -407,6 +581,7 @@ function useNoteMenu(note: Note, onOpen?: () => void) {
   )
   return {
     trigger: menu.trigger,
+    openSheet: menu.openSheet,
     controls,
     open,
     review,
@@ -502,23 +677,32 @@ function NoteRow({
 
 function NoteCard({
   note,
-  canEdit,
-  onDrag,
+  moves,
+  moving,
+  marker,
 }: {
   note: Note
-  canEdit: boolean
-  onDrag: (note: Note | null) => void
+  moves?: CardActions
+  moving: boolean
+  marker?: CardMove['side']
 }) {
   const Icon = kindIcons[note.kind]
-  const menu = useNoteMenu(note)
+  const menu = useNoteMenu(note, undefined, moves)
   return (
     <>
       <button
-        className="card"
+        className={`card${moving ? ' moving' : ''}`}
+        data-card-id={note.id}
+        data-drop={marker}
         {...menu.trigger}
-        draggable={canEdit}
-        onDragStart={() => onDrag(note)}
-        onDragEnd={() => onDrag(null)}
+        onPointerDown={
+          moves
+            ? (event) => {
+                const card = event.currentTarget
+                moves.press(event, () => menu.openSheet(card))
+              }
+            : menu.trigger.onPointerDown
+        }
         onClick={menu.open}
       >
         <span className="card-title">
@@ -543,38 +727,54 @@ function NoteCard({
 
 function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
   const { t } = useLocale()
-  const { openNote, openBacklog, refresh } = useWorkspace()
+  const { openNote, openBacklog, refresh, notes: allNotes } = useWorkspace()
   const canEdit = backlog.role !== 'reader'
-  const [drag, setDrag] = useState<Note | null>(null)
-  const [over, setOver] = useState('')
   const action = useAction()
+  const [pending, setPending] = useState<{ id: number; target: CardTarget } | null>(null)
+  const pendingCard = pending && notes.find((note) => note.id === pending.id)
+  const { drag, dragProps, press } = useCardDrag(allNotes, move)
+
+  function move(note: Note, target: CardTarget) {
+    if (!canEdit || !note.column_id || action.pending) return
+    const data: CardMove = { backlog_id: backlog.id, from_column_id: note.column_id, ...target }
+    void action.run(async () => {
+      setPending({ id: note.id, target })
+      try {
+        await api(`/notes/${note.id}/position`, 'PUT', data)
+      } finally {
+        await refresh()
+        setPending(null)
+      }
+    })
+  }
+
+  function cardActions(items: Note[], index: number, column_id: string): CardActions | undefined {
+    if (!canEdit || action.pending) return
+    const note = items[index]
+    const relative = (anchor: Note, side: CardTarget['side']) =>
+      move(note, { column_id, anchor_id: anchor.id, side })
+    return {
+      press: press(note),
+      up: index > 0 ? () => relative(items[index - 1], 'before') : undefined,
+      down: index < items.length - 1 ? () => relative(items[index + 1], 'after') : undefined,
+    }
+  }
+
   return (
     <>
       <Alert error={action.error} />
-      <div className="board">
+      <div className={`board${drag ? ' dragging' : ''}`} {...dragProps} aria-busy={action.pending}>
         {backlog.columns.map((column, i) => {
-          const items = notes.filter((n) => n.column_id === column.id)
+          const over = drag?.target?.column_id === column.id ? drag.target : null
+          let items = columnCards(notes, column.id)
+          if (pending && pendingCard) {
+            if (pending.target.column_id === column.id)
+              items = placeCard(items, pendingCard, pending.target) ?? items
+            else if (pendingCard.column_id === column.id) items = items.filter((n) => n.id !== pending.id)
+          }
           return (
-            <section
-              className={`lane ${over === column.id ? 'over' : ''}`}
-              key={column.id}
-              onDragOver={(event) => {
-                if (drag) {
-                  event.preventDefault()
-                  setOver(column.id)
-                }
-              }}
-              onDrop={(event) => {
-                event.preventDefault()
-                setOver('')
-                if (drag && drag.column_id !== column.id)
-                  void action.run(async () => {
-                    await api(`/notes/${drag.id}`, 'PUT', { ...fields(drag), column_id: column.id })
-                    await refresh()
-                  })
-              }}
-            >
-              <div className="lane-head">
+            <section className={`lane${over ? ' over' : ''}`} key={column.id} data-column-id={column.id}>
+              <div className="lane-head" data-drop={over?.anchor_id === null ? 'after' : undefined}>
                 <h3 className={`lane-name lane-${i % 5}`}>
                   <i />
                   {columnName(column, t)}
@@ -590,15 +790,13 @@ function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
                   </button>
                 )}
               </div>
-              {items.map((note) => (
+              {items.map((note, index) => (
                 <NoteCard
                   key={note.id}
                   note={note}
-                  canEdit={canEdit}
-                  onDrag={(value) => {
-                    if (!value) setOver('')
-                    setDrag(value)
-                  }}
+                  moves={cardActions(items, index, column.id)}
+                  moving={drag?.note.id === note.id}
+                  marker={over?.anchor_id === note.id ? over.side : undefined}
                 />
               ))}
               {canEdit && (
@@ -621,6 +819,15 @@ function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
           </button>
         )}
       </div>
+      {drag?.pointer && (
+        <div
+          className="card-preview clip"
+          aria-hidden="true"
+          style={{ left: drag.pointer.x, top: drag.pointer.y }}
+        >
+          {drag.note.title}
+        </div>
+      )}
     </>
   )
 }

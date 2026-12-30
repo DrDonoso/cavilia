@@ -1,14 +1,26 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, StringConstraints, model_validator
-from sqlalchemy import Select, and_, exists, or_, select, update
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from sqlalchemy import Select, and_, delete, exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cavilia.accounts import Current, Username
 from cavilia.db import DB
-from cavilia.models import Backlog, Column, Member, MemberRole, Note, Role, User
+from cavilia.models import (
+    Backlog,
+    BacklogPreference,
+    Column,
+    Kind,
+    Member,
+    MemberRole,
+    Note,
+    Role,
+    SortDirection,
+    SortField,
+    User,
+)
 
 router = APIRouter(prefix="/backlogs")
 Color = Literal["iris", "fern", "ochre", "rose", "blue", "stone"]
@@ -24,6 +36,17 @@ class BacklogOrder(BaseModel):
     ids: list[Annotated[int, Field(strict=True, gt=0)]]
 
 
+class SavedView(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+    board: bool
+    sort_by: SortField
+    direction: SortDirection
+    kind: Kind | None
+    tag: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)] | None
+    )
+
+
 class BacklogView(BaseModel):
     id: int
     title: str
@@ -32,6 +55,7 @@ class BacklogView(BaseModel):
     shared: bool
     columns: list[Column]
     role: Role
+    saved_view: SavedView | None
 
 
 class MemberInput(BaseModel):
@@ -66,7 +90,7 @@ class BoardInput(BaseModel):
         return self
 
 
-def view(backlog: Backlog, role: Role) -> BacklogView:
+def view(backlog: Backlog, role: Role, preference: BacklogPreference | None = None) -> BacklogView:
     return BacklogView(
         id=backlog.id,
         title=backlog.title,
@@ -75,6 +99,7 @@ def view(backlog: Backlog, role: Role) -> BacklogView:
         shared=backlog.shared,
         columns=backlog.columns,
         role=role,
+        saved_view=SavedView.model_validate(preference) if preference else None,
     )
 
 
@@ -110,12 +135,16 @@ async def set_member(db: AsyncSession, backlog_id: int, user_id: int, role: Memb
 @router.get("")
 async def list_backlogs(db: DB, user: Current) -> list[BacklogView]:
     rows = await db.execute(
-        select(Backlog, Member.role)
+        select(Backlog, Member.role, BacklogPreference)
         .outerjoin(Member, and_(Member.backlog_id == Backlog.id, Member.user_id == user.id))
+        .outerjoin(
+            BacklogPreference,
+            and_(BacklogPreference.backlog_id == Backlog.id, BacklogPreference.user_id == user.id),
+        )
         .where(or_(Backlog.owner_id == user.id, Member.role.is_not(None)))
         .order_by(Backlog.id)
     )
-    visible = {b.id: view(b, role or "owner") for b, role in rows}
+    visible = {b.id: view(b, role or "owner", preference) for b, role, preference in rows}
     ordered = [visible.pop(bid) for bid in user.backlog_order or [] if bid in visible]
     return [*ordered, *visible.values()]
 
@@ -140,6 +169,34 @@ async def order_backlogs(data: BacklogOrder, db: DB, user: Current) -> None:
     await db.commit()
 
 
+async def require_visible(db: AsyncSession, user_id: int, backlog_id: int) -> None:
+    query = accessible(user_id).where(Backlog.id == backlog_id).with_only_columns(Backlog.id)
+    if await db.scalar(query) is None:
+        raise HTTPException(404, "not_found")
+
+
+@router.put("/{backlog_id}/view", status_code=204)
+async def save_view(backlog_id: int, data: SavedView, db: DB, user: Current) -> None:
+    await require_visible(db, user.id, backlog_id)
+    values = data.model_dump()
+    stmt = insert(BacklogPreference).values(user_id=user.id, backlog_id=backlog_id, **values)
+    await db.execute(
+        stmt.on_conflict_do_update(index_elements=["user_id", "backlog_id"], set_=values)
+    )
+    await db.commit()
+
+
+@router.delete("/{backlog_id}/view", status_code=204)
+async def delete_view(backlog_id: int, db: DB, user: Current) -> None:
+    await require_visible(db, user.id, backlog_id)
+    await db.execute(
+        delete(BacklogPreference).where(
+            BacklogPreference.user_id == user.id, BacklogPreference.backlog_id == backlog_id
+        )
+    )
+    await db.commit()
+
+
 @router.put("/{backlog_id}")
 async def edit_backlog(backlog_id: int, data: BacklogInput, db: DB, user: Current) -> BacklogView:
     backlog = await owned(db, user.id, backlog_id)
@@ -147,7 +204,7 @@ async def edit_backlog(backlog_id: int, data: BacklogInput, db: DB, user: Curren
     backlog.description = data.description
     backlog.color = data.color
     await db.commit()
-    return view(backlog, "owner")
+    return view(backlog, "owner", await db.get(BacklogPreference, (user.id, backlog_id)))
 
 
 @router.put("/{backlog_id}/columns")
@@ -157,12 +214,14 @@ async def edit_columns(backlog_id: int, data: BoardInput, db: DB, user: Current)
     if removed:
         affected = and_(Note.backlog_id == backlog_id, Note.column_id.in_(removed))
         if data.move_to:
-            await db.execute(update(Note).where(affected).values(column_id=data.move_to))
+            await db.execute(
+                update(Note).where(affected).values(column_id=data.move_to, board_position=None)
+            )
         elif await db.scalar(select(exists().where(affected))):
             raise HTTPException(409, "column_in_use")
     backlog.columns = [{"id": c.id, "name": c.name} for c in data.columns]
     await db.commit()
-    return view(backlog, "owner")
+    return view(backlog, "owner", await db.get(BacklogPreference, (user.id, backlog_id)))
 
 
 @router.get("/{backlog_id}/members")

@@ -1,9 +1,9 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
-from sqlalchemy import Select, and_, delete, or_, select
+from sqlalchemy import Select, and_, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -46,11 +46,20 @@ class NewNote(NoteInput):
     capture_id: int | None = None
 
 
+class CardMove(BaseModel):
+    backlog_id: int
+    from_column_id: str
+    column_id: str
+    anchor_id: int | None
+    side: Literal["before", "after"]
+
+
 class NoteView(Idea):
     model_config = ConfigDict(from_attributes=True)
     id: int
     backlog_id: int | None
     column_id: str | None
+    board_position: int | None
     archived: bool
     created_at: datetime
     updated_at: datetime
@@ -78,6 +87,7 @@ def as_view(note: Note, user_id: int, reviewed: bool = False) -> NoteView:
         tags=note.tags,
         backlog_id=note.backlog_id,
         column_id=note.column_id,
+        board_position=note.board_position,
         archived=note.archived,
         created_at=note.created_at,
         updated_at=note.updated_at,
@@ -110,11 +120,12 @@ async def private_capture(
     return capture
 
 
-async def apply_note(db: AsyncSession, user_id: int, note: Note, data: NoteInput) -> None:
-    source_id = note.backlog_id
-    if data.backlog_id is None and user_id != note.author_id:
-        raise HTTPException(403, "forbidden")
-    ids = {i for i in (data.backlog_id, source_id) if i is not None}
+async def lock_backlogs(
+    db: AsyncSession, user_id: int, *backlog_ids: int | None
+) -> dict[int, Backlog]:
+    ids = {i for i in backlog_ids if i is not None}
+    if not ids:
+        return {}
     locked = await db.scalars(
         select(Backlog).where(Backlog.id.in_(ids)).order_by(Backlog.id).with_for_update()
     )
@@ -124,6 +135,13 @@ async def apply_note(db: AsyncSession, user_id: int, note: Note, data: NoteInput
     )
     if set(writable) != ids:
         raise HTTPException(404, "not_found")
+    return backlogs
+
+
+def apply_note(user_id: int, note: Note, data: NoteInput, backlogs: dict[int, Backlog]) -> None:
+    source_id = note.backlog_id
+    if data.backlog_id is None and user_id != note.author_id:
+        raise HTTPException(403, "forbidden")
     column_id = None
     if data.backlog_id is not None:
         target = backlogs[data.backlog_id]
@@ -132,6 +150,12 @@ async def apply_note(db: AsyncSession, user_id: int, note: Note, data: NoteInput
         column_id = data.column_id or target.columns[0]["id"]
         if column_id not in {c["id"] for c in target.columns}:
             raise HTTPException(409, "invalid_column")
+    if (
+        source_id != data.backlog_id
+        or note.column_id != column_id
+        or note.archived != data.archived
+    ):
+        note.board_position = None
     note.backlog_id = data.backlog_id
     note.column_id = column_id
     note.suggested_backlog_id = None
@@ -166,7 +190,8 @@ async def create_note(data: NewNote, db: DB, user: Current) -> NoteView:
         source.state = "ready"
         source.error = None
     note = Note(author_id=user.id, capture_id=data.capture_id)
-    await apply_note(db, user.id, note, data)
+    backlogs = await lock_backlogs(db, user.id, data.backlog_id)
+    apply_note(user.id, note, data, backlogs)
     db.add(note)
     await db.flush()
     if data.backlog_id is not None:
@@ -177,20 +202,70 @@ async def create_note(data: NewNote, db: DB, user: Current) -> NoteView:
 
 @router.put("/{note_id}")
 async def edit_note(note_id: int, data: NoteInput, db: DB, user: Current) -> NoteView:
+    # Lock backlogs before notes, in the same order as card moves and column edits.
+    source = await db.execute(
+        select(Note.backlog_id).where(Note.id == note_id, note_access(user.id, writable=True))
+    )
+    row = source.one_or_none()
+    if row is None:
+        raise HTTPException(404, "not_found")
+    (source_id,) = row
+    backlogs = await lock_backlogs(db, user.id, source_id, data.backlog_id)
     note = await db.scalar(
-        select(Note)
-        .where(Note.id == note_id, note_access(user.id, writable=True))
-        .with_for_update()
+        select(Note).where(Note.id == note_id, Note.backlog_id == source_id).with_for_update()
     )
     if not note:
-        raise HTTPException(404, "not_found")
-    await apply_note(db, user.id, note, data)
+        raise HTTPException(409, "board_changed")
+    apply_note(user.id, note, data, backlogs)
     if data.backlog_id is not None:
         await review(db, user.id, note.id)
     else:
         await db.execute(delete(Review).where(Review.note_id == note.id))
     await db.commit()
     return as_view(note, user.id, data.backlog_id is not None)
+
+
+@router.put("/{note_id}/position", status_code=204)
+async def move_card(note_id: int, data: CardMove, db: DB, user: Current) -> None:
+    backlogs = await lock_backlogs(db, user.id, data.backlog_id)
+    if data.column_id not in {c["id"] for c in backlogs[data.backlog_id].columns}:
+        raise HTTPException(409, "invalid_column")
+    active = and_(Note.backlog_id == data.backlog_id, ~Note.archived)
+    source = await db.scalar(select(Note.column_id).where(active, Note.id == note_id))
+    if source != data.from_column_id:
+        raise HTTPException(409, "board_changed")
+
+    # An anchor, unlike a visible row index, also works when the board is filtered.
+    rows = await db.execute(
+        select(Note.id, Note.board_position)
+        .where(active, Note.column_id == data.column_id)
+        .order_by(Note.board_position.asc().nulls_first(), Note.created_at.desc(), Note.id.desc())
+    )
+    positions = {nid: position for nid, position in rows}
+    order = [nid for nid in positions if nid != note_id]
+    if data.anchor_id is None:
+        index = 0 if data.side == "before" else len(order)
+    elif data.anchor_id in order:
+        index = order.index(data.anchor_id) + (data.side == "after")
+    else:
+        raise HTTPException(409, "board_changed")
+    order.insert(index, note_id)
+    if order == list(positions):
+        return
+
+    if source != data.column_id:
+        await db.execute(update(Note).where(Note.id == note_id).values(column_id=data.column_id))
+        await review(db, user.id, note_id)
+    # A new rank is not a content edit. Keep updated_at even on the rows we shift.
+    await db.execute(
+        update(Note).values(updated_at=Note.updated_at),
+        [
+            {"id": nid, "board_position": index}
+            for index, nid in enumerate(order)
+            if positions.get(nid) != index
+        ],
+    )
+    await db.commit()
 
 
 @router.post("/{note_id}/review", status_code=204)

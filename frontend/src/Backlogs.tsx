@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Check, Ellipsis, Plus, UsersRound, X } from 'lucide-react'
 import { api, clientId, type Backlog, type Column, type Models } from './api/client'
-import { useBacklogDrag, type BacklogPress } from './backlogDrag'
+import { useBacklogDrag } from './backlogDrag'
 import { ContextPanel, useContextMenu } from './ContextMenu'
+import type { DragPress } from './drag'
 import { columnName, useLocale } from './locale'
 import { Alert, CheckRow, Dialog, Loading, useAction } from './ui'
 import { useWorkspace } from './workspace'
@@ -59,7 +60,7 @@ export function BacklogLink({
 }: {
   backlog: Backlog
   onOpen?: () => void
-  onPress?: BacklogPress
+  onPress?: DragPress
   offset?: number
 }) {
   const { t } = useLocale()

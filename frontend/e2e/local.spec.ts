@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 
 const password = crypto.randomUUID()
+const readerPassword = crypto.randomUUID()
 
 test.describe.configure({ mode: 'serial' })
 
@@ -74,9 +75,8 @@ test('first run, capture retry, manual filing, recording and local sign-in', asy
   await page.getByRole('link', { name: 'Administration' }).click()
   await expect(page.getByRole('button', { name: 'Invite' })).toBeDisabled()
   await page.getByRole('button', { name: 'Add user' }).click()
-  const otherPassword = crypto.randomUUID()
   await page.locator('[name=username]').fill('reader')
-  await page.locator('[name=password]').fill(otherPassword)
+  await page.locator('[name=password]').fill(readerPassword)
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText('@reader')).toBeVisible()
   await page.getByRole('link', { name: 'Workshop' }).click()
@@ -90,7 +90,7 @@ test('first run, capture retry, manual filing, recording and local sign-in', asy
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.locator('[name=username]').fill('reader')
-  await page.locator('[name=password]').fill(otherPassword)
+  await page.locator('[name=password]').fill(readerPassword)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.getByRole('link', { name: /Workshop/ }).click()
   await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
@@ -130,6 +130,56 @@ test('a rejected drop restores the previous order and a saved order survives rel
   expect((await saved).status()).toBe(204)
   await page.reload()
   await expect(links).toHaveText(['Reading', 'Workshop'])
+})
+
+test('saved views are private but card positions survive reload for all members', async ({ page }) => {
+  const headers = { 'X-Cavilia': '1' }
+  const login = await page.request.post('/api/auth/login', { headers, data: { username: 'review', password } })
+  expect(login.status()).toBe(200)
+  await page.goto('/')
+  await page.getByRole('link', { name: /Workshop/ }).click()
+  await page.getByRole('button', { name: 'Note', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Title' }).fill('Test the projector')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Share note' }).click()
+  const board = page.getByRole('button', { name: 'Board', exact: true })
+  await board.click()
+  await page.getByRole('button', { name: 'Save view' }).click()
+  await expect(page.getByRole('button', { name: 'Saved view', exact: true })).toBeDisabled()
+  const todo = page.locator('.lane').first()
+  const cards = todo.locator('.card')
+  const titles = todo.locator('.card-title')
+  const initial = ['Test the projector', 'Bring notebooks']
+  await expect(titles).toHaveText(initial)
+  await page.route(
+    '**/api/notes/*/position',
+    (route) => route.fulfill({ status: 409, json: { detail: 'board_changed' } }),
+    { times: 1 },
+  )
+  await cards.last().dragTo(cards.first())
+  await expect(page.getByRole('alert')).toContainText('The board has changed')
+  await expect(titles).toHaveText(initial)
+  const saved = page.waitForResponse('**/api/notes/*/position')
+  await cards.last().dragTo(cards.first())
+  expect((await saved).status()).toBe(204)
+  await page.reload()
+  await expect(board).toHaveAttribute('aria-pressed', 'true')
+  const order = ['Bring notebooks', 'Test the projector']
+  await expect(titles).toHaveText(order)
+
+  const reader = await page.request.post('/api/auth/login', {
+    headers,
+    data: { username: 'reader', password: readerPassword },
+  })
+  expect(reader.status()).toBe(200)
+  await page.reload()
+  await expect(board).toHaveAttribute('aria-pressed', 'false')
+  await board.click()
+  await expect(titles).toHaveText(order)
+  await cards.first().press('Shift+F10')
+  const menu = page.getByRole('dialog', { name: 'Note actions' })
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole('button', { name: /Move (up|down)/ })).toHaveCount(0)
 })
 
 test('every supported audio format can be sent and played back', async ({ request }) => {

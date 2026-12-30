@@ -215,6 +215,16 @@
             "title": "Role",
             "type": "string"
           },
+          "saved_view": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "shared": {
             "title": "Shared",
             "type": "boolean"
@@ -231,7 +241,8 @@
           "color",
           "shared",
           "columns",
-          "role"
+          "role",
+          "saved_view"
         ],
         "title": "BacklogView",
         "type": "object"
@@ -347,6 +358,50 @@
           "error"
         ],
         "title": "CaptureView",
+        "type": "object"
+      },
+      "CardMove": {
+        "properties": {
+          "anchor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor Id"
+          },
+          "backlog_id": {
+            "title": "Backlog Id",
+            "type": "integer"
+          },
+          "column_id": {
+            "title": "Column Id",
+            "type": "string"
+          },
+          "from_column_id": {
+            "title": "From Column Id",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "before",
+              "after"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backlog_id",
+          "from_column_id",
+          "column_id",
+          "anchor_id",
+          "side"
+        ],
+        "title": "CardMove",
         "type": "object"
       },
       "Collaborator": {
@@ -844,6 +899,17 @@
             ],
             "title": "Backlog Id"
           },
+          "board_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Position"
+          },
           "capture_id": {
             "anyOf": [
               {
@@ -935,6 +1001,7 @@
           "id",
           "backlog_id",
           "column_id",
+          "board_position",
           "archived",
           "created_at",
           "updated_at",
@@ -961,6 +1028,77 @@
           "locale"
         ],
         "title": "Profile",
+        "type": "object"
+      },
+      "SavedView": {
+        "additionalProperties": false,
+        "properties": {
+          "board": {
+            "title": "Board",
+            "type": "boolean"
+          },
+          "direction": {
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "idea",
+                  "task",
+                  "improvement",
+                  "bug",
+                  "reminder"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "sort_by": {
+            "enum": [
+              "created_at",
+              "updated_at",
+              "title",
+              "kind",
+              "column_id",
+              "tags",
+              "reviewed",
+              "content"
+            ],
+            "title": "Sort By",
+            "type": "string"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          }
+        },
+        "required": [
+          "board",
+          "sort_by",
+          "direction",
+          "kind",
+          "tag"
+        ],
+        "title": "SavedView",
         "type": "object"
       },
       "Status": {
@@ -1901,6 +2039,78 @@
         "summary": "Remove Member"
       }
     },
+    "/api/backlogs/{backlog_id}/view": {
+      "delete": {
+        "operationId": "delete_view_api_backlogs__backlog_id__view_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "backlog_id",
+            "required": true,
+            "schema": {
+              "title": "Backlog Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Delete View"
+      },
+      "put": {
+        "operationId": "save_view_api_backlogs__backlog_id__view_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "backlog_id",
+            "required": true,
+            "schema": {
+              "title": "Backlog Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Save View"
+      }
+    },
     "/api/captures": {
       "get": {
         "operationId": "list_captures_api_captures_get",
@@ -2372,6 +2582,48 @@
           }
         },
         "summary": "Edit Note"
+      }
+    },
+    "/api/notes/{note_id}/position": {
+      "put": {
+        "operationId": "move_card_api_notes__note_id__position_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "title": "Note Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Move Card"
       }
     },
     "/api/notes/{note_id}/review": {
