@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AudioLines, Play, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { api, sessionQuery, type Account, type Models, type Status } from './api/client'
-import { useLocale } from './locale'
+import { decimalInput, useLocale } from './locale'
 import { Alert, Dialog, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
@@ -12,13 +12,9 @@ export function QuotaSummary({ quota }: { quota: Models['QuotaView'] }) {
   const minutes = quota.transcription_limit_minutes
   const usd = (value: string) =>
     Number(value).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 10 }) + ' USD'
-  const unlimited = t('Sin límite', 'Unlimited')
-  const off = t('Desactivada', 'Off')
+  const { unlimited, off, partial, classification, transcription } = t.quotas
   const time = Math.floor(quota.transcription_ms / 60_000)
   const seconds = (quota.transcription_ms % 60_000) / 1000
-  const partial = t('Parcial', 'Partial')
-  const classification = t('Clasificación', 'Classification')
-  const transcription = t('Transcripción', 'Transcription')
   return (
     <div className="quota-summary">
       <div>
@@ -33,14 +29,11 @@ export function QuotaSummary({ quota }: { quota: Models['QuotaView'] }) {
           <progress aria-label={classification} value={Number(quota.classification_usd)} max={Number(budget)} />
         )}
         <small>
-          {t('Entrada', 'Input')}: {quota.input_tokens.toLocaleString(locale)} · {t('Salida', 'Output')}:{' '}
-          {quota.output_tokens.toLocaleString(locale)} tokens{quota.tokens_partial && ` · ${partial}`}
+          {t.quotas.input}: {quota.input_tokens.toLocaleString(locale)} · {t.quotas.output}:{' '}
+          {quota.output_tokens.toLocaleString(locale)} {t.quotas.tokens}
+          {quota.tokens_partial && ` · ${partial}`}
         </small>
-        {quota.classification_paused && (
-          <small className="danger">
-            {t('En pausa: falta confirmar el coste.', 'Paused: cost needs review.')}
-          </small>
-        )}
+        {quota.classification_paused && <small className="danger">{t.quotas.paused}</small>}
       </div>
       <div>
         <div className="quota-label">
@@ -80,7 +73,7 @@ export function AccountRow({ account }: { account: Account }) {
       }
       await client.invalidateQueries({ queryKey: ['accounts', user.id] })
       edit(false)
-      notify(limits ? t('Cuotas guardadas', 'Quotas saved') : t('Pausa levantada', 'Pause lifted'))
+      notify(limits ? t.quotas.saved : t.quotas.resumed)
     })
   }
 
@@ -89,39 +82,36 @@ export function AccountRow({ account }: { account: Account }) {
       <div className="person">
         <span className="avatar">{account.name.slice(0, 1).toUpperCase()}</span>
         <span className="clip grow">
-          {account.name} {account.id === user.id && t('(tú)', '(you)')}
+          {account.name} {account.id === user.id && t.quotas.you}
           <small>
             {name} {account.email && ` · ${account.email}`}
           </small>
         </span>
-        {account.is_admin && <span className="tag">{t('Administrador', 'Administrator')}</span>}
+        {account.is_admin && <span className="tag">{t.settings.administrator}</span>}
         <button
           className="secondary small"
           disabled={action.pending}
-          aria-label={t(`Editar cuotas de ${name}`, `Edit quotas for ${name}`)}
+          aria-label={t.quotas.edit(name)}
           onClick={() => {
             action.setError(null)
             edit(true)
           }}
         >
-          <SlidersHorizontal /> {t('Cuotas', 'Quotas')}
+          <SlidersHorizontal /> {t.quotas.label}
         </button>
       </div>
       <QuotaSummary quota={quota} />
       {quota.classification_paused && (
         <div className="quota-review">
-          {t(
-            'Revisa el precio en el proveedor. Reanudar conserva el gasto conocido y no reenvía capturas.',
-            'Check pricing with the provider. Resuming keeps known spend and does not resend captures.',
-          )}
+          {t.quotas.review}
           <button className="secondary small" disabled={action.pending} onClick={() => update()}>
-            <Play /> {t('Reanudar', 'Resume')}
+            <Play /> {t.quotas.resume}
           </button>
         </div>
       )}
       {!editing && <Alert error={action.error} />}
       {editing && (
-        <Dialog title={t(`Cuotas de IA de ${name}`, `AI quotas for ${name}`)} onClose={() => edit(false)}>
+        <Dialog title={t.quotas.forUser(name)} onClose={() => edit(false)}>
           <form
             className="stack"
             onSubmit={(event) => {
@@ -135,54 +125,39 @@ export function AccountRow({ account }: { account: Account }) {
               })
             }}
           >
-            <p className="muted">
-              {t(
-                'Deja un campo vacío para no limitar el servicio o escribe 0 para desactivarlo. Cambiar la cuota no reinicia el consumo del mes.',
-                'Leave a field blank for unlimited use, or enter 0 to turn that service off. Editing a quota does not reset this month’s usage.',
-              )}
-            </p>
+            <p className="muted">{t.quotas.help}</p>
             <label>
-              {t('Clasificación (USD al mes)', 'Classification (USD per month)')}
+              {t.quotas.budget}
               <input
                 autoFocus
                 name="usd"
                 inputMode="decimal"
                 pattern="[0-9]{1,10}([.,][0-9]{1,10})?"
-                placeholder={t('Sin límite', 'Unlimited')}
-                defaultValue={quota.classification_limit_usd?.replace('.', locale === 'es' ? ',' : '.') ?? ''}
+                placeholder={t.quotas.unlimited}
+                defaultValue={decimalInput(quota.classification_limit_usd, locale)}
               />
-              <small>
-                {t(
-                  'La última clasificación puede superar el límite. Si no se conoce el coste, se pausarán las siguientes hasta que las reanudes.',
-                  'The last classification may exceed the limit. An unknown cost pauses further classifications until you resume them.',
-                )}
-              </small>
+              <small>{t.quotas.budgetHint}</small>
             </label>
             <label>
-              {t('Transcripción (minutos al mes)', 'Transcription (minutes per month)')}
+              {t.quotas.minutes}
               <input
                 type="number"
                 name="minutes"
                 min="0"
                 max="2147483647"
                 step="1"
-                placeholder={t('Sin límite', 'Unlimited')}
+                placeholder={t.quotas.unlimited}
                 defaultValue={quota.transcription_limit_minutes ?? ''}
               />
-              <small>
-                {t(
-                  'Si no queda tiempo para todo el audio, se guarda sin transcribir.',
-                  'If the full recording does not fit, it is saved without transcription.',
-                )}
-              </small>
+              <small>{t.quotas.minutesHint}</small>
             </label>
             <Alert error={action.error} />
             <div className="actions end">
               <button className="secondary" type="button" onClick={() => edit(false)}>
-                {t('Cancelar', 'Cancel')}
+                {t.common.cancel}
               </button>
               <button className="primary" type="submit" disabled={action.pending}>
-                {t('Guardar cuotas', 'Save quotas')}
+                {t.quotas.save}
               </button>
             </div>
           </form>

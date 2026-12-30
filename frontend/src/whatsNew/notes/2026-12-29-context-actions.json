@@ -8,5 +8,13 @@
   "en": {
     "title": "Quick actions and original deletion",
     "body": "Right-click or touch and hold a note, card, capture or backlog to see its actions. In Originals, delete the audio, the transcript or the entire original without losing your notes."
+  },
+  "de": {
+    "title": "Schnellaktionen und Löschen von Originalen",
+    "body": "Klicke mit der rechten Maustaste auf eine Notiz, eine Karte, eine erfasste Idee oder ein Backlog oder halte das Element gedrückt, um die Aktionen anzuzeigen. Unter „Originale“ kannst du die Audiodatei, das Transkript oder das gesamte Original löschen, ohne deine Notizen zu verlieren."
+  },
+  "fr": {
+    "title": "Actions rapides et suppression des originaux",
+    "body": "Faites un clic droit ou un appui long sur une note, une carte, une capture ou un backlog pour afficher les actions disponibles. Dans « Originaux », supprimez l’audio, la transcription ou l’original entier sans perdre vos notes."
   }
 }

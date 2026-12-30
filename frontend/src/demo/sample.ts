@@ -1,5 +1,5 @@
 import type { Account, Backlog, Capture, Kind, Locale, Models, Note } from '../api/client'
-import { translate } from '../locale'
+import { examples } from './examples'
 
 export function emptyQuota(): Models['QuotaView'] {
   const now = new Date()
@@ -19,7 +19,7 @@ export function emptyQuota(): Models['QuotaView'] {
 }
 
 export function sample(locale: Locale) {
-  const t = translate(locale)
+  const t = examples[locale]
   const user: Account = {
     id: 1,
     name: 'Alex Vega',
@@ -56,49 +56,43 @@ export function sample(locale: Locale) {
   const backlogs: Backlog[] = [
     {
       id: 1,
-      title: t('Casa', 'Home'),
+      title: t.home,
       color: 'fern',
       role: 'owner',
       shared: false,
       saved_view: null,
       columns,
-      description: t(
-        'Arreglos, compras y pequeñas mejoras para casa.',
-        'Repairs, shopping and small home improvements.',
-      ),
+      description: t.homeDescription,
     },
     {
       id: 2,
-      title: t('Estudio creativo', 'Design studio'),
+      title: t.studio,
       color: 'iris',
       role: 'owner',
       shared: true,
       saved_view: null,
       columns,
-      description: t(
-        'Ideas, referencias y próximos pasos para la nueva colección.',
-        'Ideas, references and next steps for the new collection.',
-      ),
+      description: t.studioDescription,
     },
     {
       id: 3,
-      title: t('Escapadas', 'Weekend trips'),
+      title: t.trips,
       color: 'ochre',
       role: 'editor',
       shared: true,
       saved_view: null,
       columns,
-      description: t('Lugares para visitar en buena compañía.', 'Places to explore in good company.'),
+      description: t.tripsDescription,
     },
     {
       id: 4,
-      title: t('Lecturas', 'Reading list'),
+      title: t.reading,
       color: 'blue',
       role: 'owner',
       shared: false,
       saved_view: null,
       columns,
-      description: t('Libros, artículos y temas para investigar.', 'Books, articles and research topics.'),
+      description: t.readingDescription,
     },
   ]
   const notes: Note[] = []
@@ -144,117 +138,19 @@ export function sample(locale: Locale) {
       audio_duration_ms: null,
     })
   }
-  add(
-    1,
-    0,
-    'idea',
-    t('Un rincón de lectura junto a la ventana', 'A reading nook by the window'),
-    t('Mover la butaca y probar una lámpara de luz cálida.', 'Move the armchair and try a warm floor lamp.'),
-    [t('salón', 'living room'), t('luz', 'lighting')],
-    true,
-  )
-  add(
-    2,
-    -1,
-    'improvement',
-    t('Probar tintas naturales para las portadas', 'Try natural inks for the covers'),
-    t(
-      'Comparar muestras sobre papel reciclado antes de imprimir.',
-      'Compare samples on recycled paper before printing.',
-    ),
-    [t('papel', 'paper'), t('color', 'color')],
-    true,
-  )
-  add(
-    3,
-    -1,
-    'task',
-    t('Guardar la ruta del faro para el sábado', 'Save the lighthouse trail for Saturday'),
-    t(
-      'Salir temprano y volver por el sendero de la costa.',
-      'Start early and return along the coastal path.',
-    ),
-    [t('senderismo', 'hiking')],
-    true,
-  )
-  add(
-    4,
-    0,
-    'reminder',
-    t('Buscar el ensayo sobre jardines urbanos', 'Find the essay on urban gardens'),
-    t('Preguntar en la biblioteca del barrio.', 'Ask at the neighborhood library.'),
-    [t('ensayo', 'essay')],
-    true,
-  )
-  add(
-    0,
-    -1,
-    'idea',
-    t('Grabar los sonidos del mercado', 'Record the sounds of the market'),
-    t('Crear una pequeña biblioteca de paisajes sonoros.', 'Start a small library of soundscapes.'),
-    [t('sonido', 'sound')],
-    true,
-  )
-  add(
-    2,
-    0,
-    'idea',
-    t('Mapa ilustrado del barrio', 'Illustrated neighborhood map'),
-    t(
-      'Un desplegable con los talleres que participan en la feria.',
-      'A foldout showing every workshop taking part in the fair.',
-    ),
-    [t('ilustración', 'illustration')],
-  )
-  add(
-    2,
-    0,
-    'task',
-    t('Pedir muestras de papel', 'Order paper samples'),
-    t('Comparar gramajes y textura en luz natural.', 'Compare textures and weights in natural light.'),
-    [t('papel', 'paper')],
-  )
-  add(
-    2,
-    1,
-    'improvement',
-    t('Ajustar la paleta de la colección', 'Refine the collection palette'),
-    t('Usar azul tinta, terracota y un tono arena.', 'Try ink blue, terracotta and sand.'),
-    [t('color', 'color'), t('diseño', 'design')],
-  )
-  add(
-    2,
-    1,
-    'task',
-    t('Fotografiar el proceso', 'Photograph the process'),
-    t('Documentar cada paso de la encuadernación.', 'Document each step of the bookbinding process.'),
-    [t('foto', 'photo')],
-  )
-  add(
-    2,
-    2,
-    'task',
-    t('Reservar el taller de impresión', 'Book the print studio'),
-    t('Confirmar el espacio para el primer tiraje.', 'Confirm the space for our first print run.'),
-    [t('producción', 'production')],
-  )
-  add(
-    2,
-    2,
-    'idea',
-    t('Colección de referencias', 'Reference collection'),
-    t('Reunir los bocetos y las portadas favoritas.', 'Collect sketches and favorite covers.'),
-    [t('inspiración', 'inspiration')],
-  )
-  add(
-    3,
-    1,
-    'task',
-    t('Revisar el equipo de montaña', 'Check hiking gear'),
-    t('Preparar dos mochilas y el mapa.', 'Pack two bags and a map.'),
-    [t('equipo', 'gear')],
-  )
-  add(4, 2, 'task', t('Devolver el atlas', 'Return the atlas'), '', [t('libros', 'books')])
+  add(1, 0, 'idea', t.nook, t.nookDetails, [t.livingRoom, t.lighting], true)
+  add(2, -1, 'improvement', t.inks, t.inksDetails, [t.paper, t.color], true)
+  add(3, -1, 'task', t.trail, t.trailDetails, [t.hiking], true)
+  add(4, 0, 'reminder', t.gardens, t.gardensDetails, [t.essay], true)
+  add(0, -1, 'idea', t.market, t.marketDetails, [t.sound], true)
+  add(2, 0, 'idea', t.map, t.mapDetails, [t.illustration])
+  add(2, 0, 'task', t.samples, t.samplesDetails, [t.paper])
+  add(2, 1, 'improvement', t.palette, t.paletteDetails, [t.color, t.design])
+  add(2, 1, 'task', t.photos, t.photosDetails, [t.photo])
+  add(2, 2, 'task', t.print, t.printDetails, [t.production])
+  add(2, 2, 'idea', t.references, t.referencesDetails, [t.inspiration])
+  add(3, 1, 'task', t.equipment, t.equipmentDetails, [t.gear])
+  add(4, 2, 'task', t.atlas, '', [t.books])
   notes[notes.length - 1].archived = true
   return { user, people, backlogs, notes, captures, columns }
 }

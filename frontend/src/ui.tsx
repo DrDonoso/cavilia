@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Globe2, LoaderCircle, X } from 'lucide-react'
 import { ApiError, type Locale } from './api/client'
-import { errorText, useLocale } from './locale'
+import { errorText, locales, messages, useLocale } from './locale'
 
 export function Brand() {
   return (
@@ -13,18 +13,25 @@ export function Brand() {
   )
 }
 
+export function LanguageOptions() {
+  return locales.map((code) => (
+    <option key={code} value={code} lang={code}>
+      {messages[code].name}
+    </option>
+  ))
+}
+
 export function Language({ onChange }: { onChange: (language: Locale) => void }) {
   const { locale, t } = useLocale()
   return (
     <label className="language">
       <Globe2 size={16} />
       <select
-        aria-label={t('Idioma', 'Language')}
+        aria-label={t.common.language}
         value={locale}
-        onChange={(event) => onChange(event.target.value === 'es' ? 'es' : 'en')}
+        onChange={(event) => onChange(locales[event.currentTarget.selectedIndex])}
       >
-        <option value="es">Español</option>
-        <option value="en">English</option>
+        <LanguageOptions />
       </select>
       <ChevronDown size={14} />
     </label>
@@ -36,7 +43,7 @@ export function Loading() {
   return (
     <div className="loading" role="status">
       <LoaderCircle className="spin" size={20} />
-      {t('Cargando…', 'Loading…')}
+      {t.common.loading}
     </div>
   )
 }
@@ -113,7 +120,7 @@ export function Dialog({
     >
       <div className="dialog-head">
         <h2>{title}</h2>
-        <button type="button" className="icon" aria-label={t('Cerrar', 'Close')} onClick={onClose}>
+        <button type="button" className="icon" aria-label={t.common.close} onClick={onClose}>
           <X />
         </button>
       </div>
@@ -147,7 +154,7 @@ export function ConfirmDelete({
         <Alert error={action.error} />
         <div className="actions end wrap">
           <button className="quiet" onClick={onClose}>
-            {t('Cancelar', 'Cancel')}
+            {t.common.cancel}
           </button>
           <button className="secondary danger" onClick={onConfirm} disabled={action.pending}>
             {title}

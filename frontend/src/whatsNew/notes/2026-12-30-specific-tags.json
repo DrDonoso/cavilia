@@ -8,5 +8,13 @@
   "en": {
     "title": "More accurate tags",
     "body": "When organizing a capture, Cavilia reuses your tags only when they describe the idea. If none fits, it suggests more specific ones."
+  },
+  "de": {
+    "title": "Genauere Tags",
+    "body": "Beim Ordnen deiner Ideen verwendet Cavilia vorhandene Tags nur dann, wenn sie die Idee beschreiben. Passt keiner davon, schlägt Cavilia treffendere Tags vor."
+  },
+  "fr": {
+    "title": "Des étiquettes plus précises",
+    "body": "Lors du classement d’une capture, Cavilia réutilise vos étiquettes uniquement si elles décrivent l’idée. Si aucune ne convient, Cavilia en propose de plus précises."
   }
 }

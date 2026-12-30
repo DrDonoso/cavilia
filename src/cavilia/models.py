@@ -17,7 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-Locale = Literal["en", "es"]
+Locale = Literal["en", "es", "de", "fr"]
 MemberRole = Literal["editor", "reader"]
 Role = Literal["owner", "editor", "reader"]
 Kind = Literal["idea", "task", "improvement", "bug", "reminder"]

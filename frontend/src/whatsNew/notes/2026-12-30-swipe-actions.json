@@ -8,5 +8,13 @@
   "en": {
     "title": "Swipe to review, archive or delete",
     "body": "In lists and search results, swipe right to review, organize or restore, or left to archive, discard or delete. Swipe partway to reveal the button, or keep going and release when prompted. Deletion still requires confirmation."
+  },
+  "de": {
+    "title": "Mit einer Wischgeste prüfen, archivieren oder löschen",
+    "body": "Wische in Listen und Suchergebnissen nach rechts, um zu prüfen, zu ordnen oder wiederherzustellen. Wische nach links, um zu archivieren, zu verwerfen oder zu löschen. Wische kurz, um die Schaltfläche einzublenden, oder wische weiter und lass los, wenn der Hinweis erscheint. Das Löschen musst du weiterhin bestätigen."
+  },
+  "fr": {
+    "title": "Balayez pour vérifier, archiver ou supprimer",
+    "body": "Dans les listes et les résultats de recherche, balayez vers la droite pour vérifier, organiser ou restaurer et vers la gauche pour archiver, écarter ou supprimer. Un geste court révèle le bouton. Vous pouvez aussi continuer à balayer et relâcher lorsque le message apparaît. La suppression nécessite toujours une confirmation."
   }
 }

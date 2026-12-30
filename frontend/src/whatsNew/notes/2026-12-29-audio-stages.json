@@ -8,5 +8,13 @@
   "en": {
     "title": "Audio size and progress",
     "body": "Check the audio size while recording and before sending. Inbox and Originals show the file size and whether your audio is queued, being transcribed or being processed."
+  },
+  "de": {
+    "title": "Größe und Status deiner Aufnahmen",
+    "body": "Prüfe die Dateigröße während der Aufnahme und vor dem Senden. Im Posteingang und unter „Originale“ siehst du die Größe und ob die Aufnahme wartet, transkribiert oder verarbeitet wird."
+  },
+  "fr": {
+    "title": "Taille et état de vos enregistrements",
+    "body": "Vérifiez la taille du fichier pendant l’enregistrement et avant l’envoi. La boîte de réception et la rubrique « Originaux » indiquent sa taille et son état : en attente, en cours de transcription ou de traitement."
   }
 }

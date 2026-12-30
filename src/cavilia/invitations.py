@@ -37,6 +37,29 @@ from cavilia.models import Grant, Invitation, Locale, User, now
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+invitation_text: dict[Locale, tuple[str, str, str]] = {
+    "en": (
+        "Your invitation to Cavilia",
+        "You've been invited to Cavilia. Create your account with this one-time link:",
+        "It expires in 7 days. If you didn't expect this invitation, ignore it.",
+    ),
+    "es": (
+        "Tu invitación a Cavilia",
+        "Te han invitado a Cavilia. Crea tu cuenta con este enlace de un solo uso:",
+        "Caduca en 7 días. Si no esperabas la invitación, ignora este mensaje.",
+    ),
+    "de": (
+        "Deine Einladung zu Cavilia",
+        "Du wurdest zu Cavilia eingeladen. Erstelle dein Konto über diesen einmalig nutzbaren Link:",
+        "Der Link ist 7 Tage gültig. Wenn du keine Einladung erwartet hast, ignoriere diese Nachricht.",
+    ),
+    "fr": (
+        "Votre invitation à Cavilia",
+        "Vous avez reçu une invitation à rejoindre Cavilia. Créez votre compte avec ce lien à usage unique :",
+        "Ce lien expire dans 7 jours. Si vous n’attendiez pas cette invitation, ignorez ce message.",
+    ),
+}
+
 
 class InviteInput(BaseModel):
     email: EmailStr
@@ -64,18 +87,9 @@ async def send_mail(invite: Invitation, token: str) -> None:
     message = EmailMessage()
     message["From"] = settings.smtp_from
     message["To"] = invite.email
-    if invite.locale == "es":
-        message["Subject"] = "Tu invitación a Cavilia"
-        message.set_content(
-            f"Te han invitado a Cavilia. Crea tu cuenta con este enlace de un solo uso:\n\n"
-            f"{link}\n\nCaduca en 7 días. Si no esperabas la invitación, ignora este mensaje."
-        )
-    else:
-        message["Subject"] = "Your invitation to Cavilia"
-        message.set_content(
-            f"You've been invited to Cavilia. Create your account with this one-time link:\n\n"
-            f"{link}\n\nIt expires in 7 days. If you didn't expect this invitation, ignore it."
-        )
+    subject, introduction, expiry = invitation_text[invite.locale]
+    message["Subject"] = subject
+    message.set_content(f"{introduction}\n\n{link}\n\n{expiry}")
     await aiosmtplib.send(
         message,
         hostname=settings.smtp_host,

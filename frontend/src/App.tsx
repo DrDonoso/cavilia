@@ -70,7 +70,7 @@ function LoadError({ retry }: { retry: () => void }) {
     <div className="loading">
       <Alert error="offline" />
       <button className="secondary" onClick={() => retry()}>
-        {t('Reintentar', 'Retry')}
+        {t.common.retry}
       </button>
     </div>
   )
@@ -150,7 +150,7 @@ function Workspace({ status, user }: { status: Status; user: Account }) {
 function QuickCapture({ close }: { close: () => void }) {
   const { t } = useLocale()
   return (
-    <Dialog title={t('Nueva captura', 'Quick capture')} onClose={close}>
+    <Dialog title={t.capture.quick} onClose={close}>
       <CaptureBox onSave={close} />
     </Dialog>
   )
@@ -183,16 +183,14 @@ function Shell({
     notes.filter((n) => !n.reviewed && !n.archived).length +
     captures.filter((c) => c.state !== 'ready').length
   const pages = [
-    { to: '/', icon: Inbox, label: t('Bandeja', 'Inbox') },
-    { to: '/notes', icon: Files, label: t('Todas las notas', 'All notes') },
-    { to: '/originals', icon: AudioLines, label: t('Originales', 'Originals') },
-    { to: '/archive', icon: Archive, label: t('Archivo', 'Archive') },
+    { to: '/', icon: Inbox, label: t.nav.inbox },
+    { to: '/notes', icon: Files, label: t.nav.allNotes },
+    { to: '/originals', icon: AudioLines, label: t.nav.originals },
+    { to: '/archive', icon: Archive, label: t.nav.archive },
   ]
   const page = pages.find((item) => item.to === location.pathname)
   const title =
-    selected?.title ??
-    page?.label ??
-    (location.pathname === '/admin' ? t('Administración', 'Administration') : t('Ajustes', 'Settings'))
+    selected?.title ?? page?.label ?? (location.pathname === '/admin' ? t.nav.admin : t.nav.settings)
   useEffect(() => {
     document.title = `${title} · Cavilia`
   }, [title])
@@ -225,16 +223,12 @@ function Shell({
   return (
     <div className={`shell ${mobileNav ? 'nav-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
       {mobileNav && (
-        <button
-          className="scrim"
-          aria-label={t('Cerrar menú', 'Close menu')}
-          onClick={() => toggleNav(false)}
-        />
+        <button className="scrim" aria-label={t.nav.closeMenu} onClick={() => toggleNav(false)} />
       )}
       <aside>
         <div className="side-head">
           <Brand />
-          <button className="icon mobile" aria-label={t('Cerrar', 'Close')} onClick={() => toggleNav(false)}>
+          <button className="icon mobile" aria-label={t.common.close} onClick={() => toggleNav(false)}>
             <X />
           </button>
         </div>
@@ -247,8 +241,8 @@ function Shell({
             }}
           >
             <Search />
-            {t('Buscar', 'Search')}
-            <kbd>Ctrl K</kbd>
+            {t.common.search}
+            <kbd>{t.nav.shortcut}</kbd>
           </button>
           {pages.map(({ to, icon: Icon, label }) => (
             <NavLink to={to} key={to} className="nav-link">
@@ -258,10 +252,10 @@ function Shell({
             </NavLink>
           ))}
           <div className="nav-heading">
-            Backlogs
+            {t.nav.backlogs}
             <button
               className="icon"
-              aria-label={t('Nuevo backlog', 'New backlog')}
+              aria-label={t.backlog.new}
               onClick={() => {
                 toggleNav(false)
                 openBacklog()
@@ -281,7 +275,7 @@ function Shell({
               }}
             >
               <Plus />
-              {t('Crear backlog', 'Create backlog')}
+              {t.backlog.create}
             </button>
           )}
         </nav>
@@ -289,12 +283,12 @@ function Shell({
           {user.is_admin && (
             <NavLink to="/admin" className="nav-link">
               <ShieldCheck />
-              {t('Administración', 'Administration')}
+              {t.nav.admin}
             </NavLink>
           )}
           <NavLink to="/settings" className="nav-link">
             <Settings2 />
-            {t('Ajustes', 'Settings')}
+            {t.nav.settings}
           </NavLink>
           <Alert error={action.error} />
           <div className="account">
@@ -307,8 +301,8 @@ function Shell({
             </NavLink>
             <button
               className="icon"
-              aria-label={t('Cerrar sesión', 'Sign out')}
-              title={t('Cerrar sesión', 'Sign out')}
+              aria-label={t.nav.signOut}
+              title={t.nav.signOut}
               disabled={action.pending}
               onClick={() =>
                 action.run(async () => {
@@ -328,32 +322,28 @@ function Shell({
       </aside>
       <div className="page">
         <header className="topbar">
-          <button
-            className="icon mobile"
-            aria-label={t('Abrir menú', 'Open menu')}
-            onClick={() => toggleNav(true)}
-          >
+          <button className="icon mobile" aria-label={t.nav.openMenu} onClick={() => toggleNav(true)}>
             <Menu />
           </button>
           <button
             className="icon desktop"
-            aria-label={t('Alternar barra lateral', 'Toggle sidebar')}
+            aria-label={t.nav.toggleSidebar}
             onClick={() => collapse(!collapsed)}
           >
             <PanelLeft />
           </button>
           <span className="crumb">
-            <span className="desktop">{selected ? 'Backlogs' : 'Cavilia'}</span>
+            <span className="desktop">{selected ? t.nav.backlogs : 'Cavilia'}</span>
             <ChevronRight size={14} className="desktop" />
             <span className="clip">{title}</span>
           </span>
-          {import.meta.env.MODE === 'demo' && <span className="demo-label">Demo</span>}
-          <button className="icon mobile" aria-label={t('Buscar', 'Search')} onClick={onSearch}>
+          {import.meta.env.MODE === 'demo' && <span className="demo-label">{t.nav.demo}</span>}
+          <button className="icon mobile" aria-label={t.common.search} onClick={onSearch}>
             <Search />
           </button>
           <button className="primary small" onClick={onCapture}>
             <Plus />
-            {t('Capturar', 'Capture')}
+            {t.capture.open}
           </button>
         </header>
         <main className="content" ref={content}>

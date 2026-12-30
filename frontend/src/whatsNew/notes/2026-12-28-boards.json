@@ -8,5 +8,13 @@
   "en": {
     "title": "From list to board",
     "body": "Switch between two views of the same backlog. Customize columns and share your work with readers and editors."
+  },
+  "de": {
+    "title": "Von der Liste zum Board",
+    "body": "Wechsle zwischen zwei Ansichten desselben Backlogs. Passe die Spalten an und teile deine Arbeit mit Lesern und Bearbeitern."
+  },
+  "fr": {
+    "title": "De la liste au tableau",
+    "body": "Passez d’une vue à l’autre dans le même backlog. Personnalisez les colonnes et partagez votre travail avec les lecteurs et les éditeurs."
   }
 }

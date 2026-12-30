@@ -80,6 +80,12 @@ The Docker image doesn't include the `ffmpeg` command. It has only `ffprobe`, co
 
 `npm run icons` rasterizes the original `public/cavilia.svg`. `npm run screenshots` starts its own loopback preview of `dist-demo` and updates `docs/screenshots` using only synthetic data.
 
+## Languages
+
+`Locale` in `src/cavilia/models.py` is shared by accounts, profiles and invitations. The client takes the type from the generated API. Before sign-in it uses the browser's primary language (English if unsupported); the account preference takes precedence after sign-in.
+
+Add UI messages to all four catalogs in `frontend/src/locales`. `en.ts` defines the keys and function signatures. Use `useLocale()` in components and `messages[locale]` elsewhere. Translate whole phrases, including action prompts, and pass variables as arguments. Use *du* in German and *vous* in French. Keep sample content in `frontend/src/demo/examples.ts` and invitation email copy in `src/cavilia/invitations.py`. Never translate user content or custom column names.
+
 ## What's new and releases
 
 For a user-visible change add `frontend/src/whatsNew/notes/YYYY-MM-DD-short-slug.json`:
@@ -89,7 +95,9 @@ For a user-visible change add `frontend/src/whatsNew/notes/YYYY-MM-DD-short-slug
   "type": "improved",
   "audience": "all",
   "en": { "title": "Short title", "body": "What changed for the user." },
-  "es": { "title": "Título breve", "body": "Qué ha cambiado para el usuario." }
+  "es": { "title": "Título breve", "body": "Qué ha cambiado para el usuario." },
+  "de": { "title": "Kurzer Titel", "body": "Was sich für dich geändert hat." },
+  "fr": { "title": "Titre court", "body": "Ce qui a changé pour vous." }
 }
 ```
 

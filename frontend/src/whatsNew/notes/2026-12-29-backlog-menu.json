@@ -8,5 +8,13 @@
   "en": {
     "title": "Edit your backlogs in the sidebar",
     "body": "Right-click a backlog you own or tap ⋯ to rename it and change its color without leaving the current view."
+  },
+  "de": {
+    "title": "Backlogs in der Seitenleiste bearbeiten",
+    "body": "Klicke mit der rechten Maustaste auf eines deiner Backlogs oder tippe auf ⋯, um Name und Farbe zu ändern, ohne die aktuelle Ansicht zu verlassen."
+  },
+  "fr": {
+    "title": "Modifiez vos backlogs dans la barre latérale",
+    "body": "Faites un clic droit sur un backlog dont vous êtes propriétaire ou appuyez sur ⋯ pour modifier son nom et sa couleur sans quitter la vue actuelle."
   }
 }

@@ -27,6 +27,18 @@ async def test_first_admin_is_atomic() -> None:
         assert sum(bool(u and u["is_admin"]) for u in users) == 1
 
 
+async def test_locale_follows_the_account_across_sessions() -> None:
+    async with browser() as first, browser() as second:
+        data = {**credentials("owner"), "locale": "de"}
+        assert (await first.post("/api/auth/setup", json=data)).json()["locale"] == "de"
+        login = await second.post("/api/auth/login", json=credentials("owner"))
+        assert login.json()["locale"] == "de"
+        profile = "/api/auth/profile"
+        assert (await first.put(profile, json={"locale": "fr"})).json()["locale"] == "fr"
+        assert (await first.put(profile, json={"locale": "it"})).status_code == 422
+        assert (await second.get("/api/auth/status")).json()["user"]["locale"] == "fr"
+
+
 async def test_onboarding_starts_once_across_devices(
     admin: AsyncClient, member: AsyncClient
 ) -> None:
@@ -326,6 +338,35 @@ async def test_invalid_or_stale_moves_leave_the_board_intact(
     assert (await admin.get("/api/notes")).json() == before
 
 
+@pytest.mark.parametrize(
+    ("locale", "subject", "expiry"),
+    [
+        ("de", "Deine Einladung zu Cavilia", "7 Tage"),
+        ("fr", "Votre invitation à Cavilia", "7 jours"),
+    ],
+)
+async def test_invitation_and_resend_use_the_requested_language(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch, locale: str, subject: str, expiry: str
+) -> None:
+    monkeypatch.setattr(settings, "smtp_host", "mail.test")
+    monkeypatch.setattr(settings, "smtp_from", "admin@example.org")
+    send = AsyncMock()
+    monkeypatch.setattr(invitations.aiosmtplib, "send", send)
+    path = "/api/admin/invitations"
+    response = await admin.post(path, json={"email": "person@example.org", "locale": locale})
+    assert response.status_code == 201
+    invite = response.json()
+    assert invite["locale"] == locale
+    assert (await admin.post(f"{path}/{invite['id']}/resend")).status_code == 200
+    assert send.await_count == 2
+    for call in send.await_args_list:
+        message = call.args[0]
+        assert message["Subject"] == subject
+        body = message.get_content()
+        assert expiry in body
+        assert body.count(f"{settings.public_url}/invite#") == 1
+
+
 async def test_optional_smtp_and_single_use_invitation(
     admin: AsyncClient, member: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -350,7 +391,7 @@ async def test_optional_smtp_and_single_use_invitation(
     resend = path + f"/{failed['id']}/resend"
     assert (await admin.post(resend)).status_code == 200
     async with browser() as client:
-        data = {**credentials("new-user"), "token": sender.call_args.args[1]}
+        data = {**credentials("new-user"), "token": sender.call_args.args[1], "locale": "de"}
         async with sessions.begin() as db:
             await db.execute(update(Invitation).values(expires_at=now() - timedelta(hours=1)))
         assert (await client.post("/api/auth/accept", json=data)).status_code == 400
@@ -360,7 +401,9 @@ async def test_optional_smtp_and_single_use_invitation(
         assert (await client.post("/api/auth/accept", json=data)).status_code == 400
         await admin.post(path, json=payload)
         data["token"] = sender.call_args.args[1]
-        assert (await client.post("/api/auth/accept", json=data)).status_code == 201
+        accepted = await client.post("/api/auth/accept", json=data)
+        assert accepted.status_code == 201
+        assert accepted.json()["locale"] == "de"
         assert (await client.get("/api/auth/status")).json()["onboarding_pending"]
         assert (await client.get("/api/backlogs")).json()[0]["role"] == "editor"
         assert (await client.post("/api/auth/accept", json=data)).status_code == 400
@@ -397,7 +440,12 @@ async def test_google_requires_link_or_matching_invitation(
             return result.headers["location"]
 
         assert "google_unlinked" in await sign_in(intent="login")
-        invite = {"intent": "invite", "token": sender.call_args.args[1], "username": "new"}
+        invite = {
+            "intent": "invite",
+            "token": sender.call_args.args[1],
+            "username": "new",
+            "locale": "fr",
+        }
         mock_identity.return_value = identity.model_copy(update={"email": "other@example.org"})
         assert "email_mismatch" in await sign_in(**invite)
         mock_identity.return_value = identity
@@ -405,7 +453,9 @@ async def test_google_requires_link_or_matching_invitation(
         assert (await client.get("/api/auth/status")).json()["onboarding_pending"]
         await client.post("/api/auth/logout")
         assert await sign_in(intent="login") == "/"
-        assert (await client.get("/api/auth/status")).json()["user"]["username"] == "new"
+        user = (await client.get("/api/auth/status")).json()["user"]
+        assert user["username"] == "new"
+        assert user["locale"] == "fr"
 
 
 async def test_news_is_synced_per_account(admin: AsyncClient, member: AsyncClient) -> None:

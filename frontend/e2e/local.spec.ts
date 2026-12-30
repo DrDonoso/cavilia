@@ -81,11 +81,14 @@ test('first run, capture retry, manual filing, recording and local sign-in', asy
   await page.route('**/api/version', (route) =>
     route.fulfill({ json: { state: 'outdated', latest: '20261229.02' } }),
   )
+  await page.getByRole('combobox', { name: 'Language' }).selectOption({ label: 'Français' })
+  await expect(page.getByRole('heading', { name: 'Connectez-vous' })).toBeVisible()
   await page.locator('[name=username]').fill('review')
   await page.locator('[name=password]').fill(password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Se connecter', exact: true }).click()
   const outdated = page.getByRole('button', { name: /Version .*Available: 20261229\.02/ })
   await expect(outdated.locator('.version-dot')).toHaveCSS('background-color', 'rgb(229, 122, 21)')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await page.getByRole('link', { name: 'Workshop' }).click()
   await expect(page.getByText('Bring notebooks')).toBeVisible()
   await page.getByRole('link', { name: 'Administration' }).click()

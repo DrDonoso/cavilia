@@ -1,5 +1,47 @@
 import { expect, test } from '@playwright/test'
 
+test.describe('French browser', () => {
+  test.use({ locale: 'fr-CA' })
+
+  test('switching to German preserves note text and allows a French invitation', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+    await expect(page.getByRole('heading', { name: 'Boîte de réception' })).toBeVisible()
+    await expect(page.getByText('Un coin lecture près de la fenêtre')).toBeVisible()
+    await page.getByRole('textbox', { name: 'Écrire une idée' }).fill('Une idée à garder')
+    await page.getByRole('button', { name: 'Envoyer la capture' }).click()
+    await expect(page.getByText('Une idée à garder')).toBeVisible()
+
+    await page.getByRole('link', { name: 'Paramètres' }).click()
+    await page.getByRole('combobox', { name: 'Langue' }).selectOption({ label: 'Deutsch' })
+    await expect(page.getByRole('status')).toHaveText('Sprache geändert')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+    await expect(page).toHaveTitle('Einstellungen · Cavilia')
+    await page.getByRole('button', { name: 'Tour wiederholen' }).click()
+    await expect(page.getByLabel('Beispielidee')).toHaveValue('Batterien für die Fernbedienung kaufen')
+    await page.keyboard.press('Escape')
+    await expect(page.getByText('Une idée à garder')).toBeVisible()
+    await page.getByRole('button', { name: /Neuigkeiten anzeigen/ }).click()
+    const news = page.getByRole('dialog', { name: 'Neuigkeiten' })
+    await expect(news.getByText('Ein Posteingang für Sprache und Text')).toBeVisible()
+    await news.getByRole('button', { name: 'Verstanden' }).click()
+
+    await page.getByRole('link', { name: 'Verwaltung' }).click()
+    await page.getByRole('button', { name: 'Einladen', exact: true }).click()
+    const invite = page.getByRole('dialog', { name: 'Per E-Mail einladen' })
+    await invite.getByLabel('E-Mail-Adresse').fill('guest@example.org')
+    const language = invite.getByRole('combobox', { name: 'Sprache' })
+    await expect(language).toHaveValue('de')
+    await language.selectOption({ label: 'Français' })
+    const request = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/admin/invitations'),
+    )
+    await invite.getByRole('button', { name: 'Einladung senden' }).click()
+    expect((await request).postDataJSON().locale).toBe('fr')
+    await expect(page.getByRole('status')).toHaveText('Einladung gesendet')
+  })
+})
+
 test('replaying the guide leaves the inbox alone and Escape exits at any step', async ({ page }) => {
   await page.goto('/')
   const notes = page.locator('.note-row strong')

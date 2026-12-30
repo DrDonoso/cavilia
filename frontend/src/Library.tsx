@@ -47,7 +47,7 @@ import { useCardDrag, type CardTarget } from './cardDrag'
 import { CaptureBox, CaptureRow, OriginalContent } from './Capture'
 import { ActionMenu, useContextMenu } from './ContextMenu'
 import type { DragPress } from './drag'
-import { columnName, kindLabels, useLocale } from './locale'
+import { columnName, useLocale } from './locale'
 import { columnCards, defaultView, placeCard, sortNotes } from './noteOrder'
 import { SwipeRow, type RowAction } from './SwipeRow'
 import { Alert, CheckRow, ConfirmDelete, Dialog, useAction } from './ui'
@@ -97,19 +97,19 @@ function fitTextarea(element: HTMLTextAreaElement | null, expand: boolean) {
 function SortOptions({ view, change }: { view: SavedView; change: (view: SavedView) => void }) {
   const { t } = useLocale()
   const options: [SavedView['sort_by'], string][] = [
-    ['created_at', t('Fecha de creación', 'Created')],
-    ['updated_at', t('Última modificación', 'Last modified')],
-    ['title', t('Título', 'Title')],
-    ['kind', t('Tipo', 'Type')],
-    ['column_id', t('Estado', 'Status')],
-    ['tags', t('Etiquetas', 'Tags')],
-    ['reviewed', t('Revisada o pendiente', 'Review status')],
-    ['content', t('Contenido', 'Content')],
+    ['created_at', t.sort.created],
+    ['updated_at', t.sort.updated],
+    ['title', t.note.title],
+    ['kind', t.note.type],
+    ['column_id', t.note.status],
+    ['tags', t.note.tags],
+    ['reviewed', t.sort.reviewStatus],
+    ['content', t.note.content],
   ]
   return (
     <div className="filters sort-options">
       <select
-        aria-label={t('Ordenar por', 'Sort by')}
+        aria-label={t.sort.by}
         value={view.sort_by}
         onChange={(e) => change({ ...view, sort_by: options[e.target.selectedIndex][0] })}
       >
@@ -120,17 +120,17 @@ function SortOptions({ view, change }: { view: SavedView; change: (view: SavedVi
         ))}
       </select>
       <select
-        aria-label={t('Dirección', 'Direction')}
+        aria-label={t.sort.direction}
         value={view.direction}
         onChange={(e) => change({ ...view, direction: e.target.value === 'asc' ? 'asc' : 'desc' })}
       >
-        <option value="asc">{t('Ascendente', 'Ascending')}</option>
-        <option value="desc">{t('Descendente', 'Descending')}</option>
+        <option value="asc">{t.sort.ascending}</option>
+        <option value="desc">{t.sort.descending}</option>
       </select>
       {(view.sort_by !== defaultView.sort_by || view.direction !== defaultView.direction) && (
         <button
           className="icon"
-          aria-label={t('Restablecer orden', 'Reset sort')}
+          aria-label={t.sort.reset}
           onClick={() => change({ ...view, sort_by: defaultView.sort_by, direction: defaultView.direction })}
         >
           <X />
@@ -157,7 +157,7 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
     saved.tag === tag &&
     saved.sort_by === sort_by &&
     saved.direction === direction
-  const saveLabel = unchanged ? t('Vista guardada', 'Saved view') : t('Guardar vista', 'Save view')
+  const saveLabel = unchanged ? t.library.savedView : t.library.saveView
   const viewAction = useAction()
   const [deletingView, confirmDeleteView] = useState(false)
   const [filters, toggleFilters] = useState(Boolean(kind || tag))
@@ -166,9 +166,9 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
   const inbox = mode === 'inbox'
   const leaving = Boolean(backlog && leavingId === backlog.id)
   const titles = {
-    inbox: t('Bandeja de entrada', 'Inbox'),
-    all: t('Todas las notas', 'All notes'),
-    archive: t('Archivo', 'Archive'),
+    inbox: t.library.inbox,
+    all: t.nav.allNotes,
+    archive: t.nav.archive,
     backlog: backlog?.title,
   }
   const relevant = notes.filter((n) => {
@@ -188,7 +188,7 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
       ? captures.filter(
           (c) =>
             c.state !== 'ready' &&
-            (c.text || c.transcript || t('Nota de voz', 'Voice note'))
+            (c.text || c.transcript || t.capture.voiceNote)
               .toLowerCase()
               .includes(query.trim().toLowerCase()),
         )
@@ -209,7 +209,7 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
         setQuery('')
       }
       setView((current) => (current === draft ? null : current))
-      notify(next ? t('Vista guardada', 'View saved') : t('Vista eliminada', 'View deleted'))
+      notify(next ? t.library.viewSaved : t.library.viewDeleted)
     })
   }
   return (
@@ -223,13 +223,9 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           <div className="actions">
             <button className="secondary small" onClick={() => openBacklog(backlog, 'members')}>
               <UsersRound />
-              {t('Compartir', 'Share')}
+              {t.backlog.share}
             </button>
-            <button
-              className="icon"
-              aria-label={t('Configurar backlog', 'Backlog settings')}
-              onClick={() => openBacklog(backlog)}
-            >
+            <button className="icon" aria-label={t.backlog.settings} onClick={() => openBacklog(backlog)}>
               <Settings2 />
             </button>
           </div>
@@ -238,7 +234,7 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           <div className="actions">
             <span className="tag">
               <UsersRound size={14} />
-              {backlog.role === 'editor' ? t('Editor', 'Editor') : t('Lector', 'Reader')}
+              {backlog.role === 'editor' ? t.backlog.editor : t.backlog.reader}
             </span>
             <button
               type="button"
@@ -254,12 +250,12 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
                   setLeavingId(null)
                   await refresh()
                   navigate('/')
-                  notify(t('Has salido del backlog', 'Left backlog'))
+                  notify(t.backlog.left)
                 })
               }}
             >
               <LogOut size={15} />
-              {leaving ? t('Confirmar salida', 'Confirm leave') : t('Salir', 'Leave')}
+              {leaving ? t.backlog.confirmLeave : t.backlog.leave}
             </button>
           </div>
         )}
@@ -272,42 +268,38 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           <div className="tabs">
             <button aria-pressed={!board} onClick={() => setView({ ...view, board: false })}>
               <List />
-              {t('Lista', 'List')}
+              {t.library.list}
             </button>
             <button aria-pressed={board} onClick={() => setView({ ...view, board: true })}>
               <Columns3 />
-              {t('Tablero', 'Board')}
+              {t.library.board}
             </button>
           </div>
         ) : (
           <h2>
-            {inbox
-              ? t('Por revisar', 'To review')
-              : mode === 'all'
-                ? t('Notas', 'Notes')
-                : t('Notas archivadas', 'Archived notes')}{' '}
+            {inbox ? t.library.toReview : mode === 'all' ? t.library.notes : t.library.archivedNotes}{' '}
             <span className="count">{raw.length + visible.length}</span>
           </h2>
         )}
         <div className={backlog ? 'actions view-tools' : 'actions'}>
           <button
             className={`quiet small ${filtered ? 'selected' : ''}`}
-            aria-label={t('Filtrar', 'Filter')}
+            aria-label={t.library.filter}
             aria-expanded={filters}
             onClick={() => toggleFilters(!filters)}
           >
             <ListFilter />
-            <span className="desktop">{t('Filtrar', 'Filter')}</span>
+            <span className="desktop">{t.library.filter}</span>
           </button>
           {backlog && !board && (
             <button
               className={`quiet small ${sorted ? 'selected' : ''}`}
-              aria-label={t('Ordenar', 'Sort')}
+              aria-label={t.library.sort}
               aria-expanded={sorting}
               onClick={() => toggleSorting(!sorting)}
             >
               <ArrowUpDown />
-              <span className="desktop">{t('Ordenar', 'Sort')}</span>
+              <span className="desktop">{t.library.sort}</span>
             </button>
           )}
           {backlog && (
@@ -325,8 +317,8 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
               {saved && (
                 <button
                   className="icon"
-                  title={t('Borrar vista guardada', 'Delete saved view')}
-                  aria-label={t('Borrar vista guardada', 'Delete saved view')}
+                  title={t.library.deleteView}
+                  aria-label={t.library.deleteView}
                   disabled={viewAction.pending}
                   onClick={() => confirmDeleteView(true)}
                 >
@@ -338,29 +330,24 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           {mode !== 'archive' && !inbox && backlog?.role !== 'reader' && (
             <button
               className="secondary small new-note"
-              aria-label={t('Nota', 'Note')}
+              aria-label={t.note.label}
               onClick={() => openNote({ backlog })}
             >
               <Plus />
-              <span>{t('Nota', 'Note')}</span>
+              <span>{t.note.label}</span>
             </button>
           )}
         </div>
       </div>
       {deletingView && backlog ? (
         <ConfirmDelete
-          title={t('Borrar vista guardada', 'Delete saved view')}
+          title={t.library.deleteView}
           item={backlog.title}
           action={viewAction}
           onClose={() => confirmDeleteView(false)}
           onConfirm={() => saveView(backlog, null)}
         >
-          <p>
-            {t(
-              'Volverás a la lista sin filtros, con las notas más recientes primero. El tablero no cambiará.',
-              'You’ll return to the unfiltered list, newest first. The board won’t change.',
-            )}
-          </p>
+          <p>{t.library.deleteViewWarning}</p>
         </ConfirmDelete>
       ) : (
         <Alert error={viewAction.error} />
@@ -370,28 +357,28 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           <input
             type="search"
             value={query}
-            placeholder={t('Buscar en la vista…', 'Search this view…')}
-            aria-label={t('Buscar en la vista', 'Search this view')}
+            placeholder={t.library.searchHint}
+            aria-label={t.library.search}
             onChange={(e) => setQuery(e.target.value)}
           />
           <select
-            aria-label={t('Tipo', 'Type')}
+            aria-label={t.note.type}
             value={kind ?? ''}
             onChange={(e) => setView({ ...view, kind: kinds.find((k) => k === e.target.value) ?? null })}
           >
-            <option value="">{t('Todos los tipos', 'All types')}</option>
+            <option value="">{t.library.allTypes}</option>
             {kinds.map((k) => (
               <option key={k} value={k}>
-                {kindLabels(t)[k]}
+                {t.kinds[k]}
               </option>
             ))}
           </select>
           <select
-            aria-label={t('Etiqueta', 'Tag')}
+            aria-label={t.library.tag}
             value={tag ?? ''}
             onChange={(e) => setView({ ...view, tag: e.target.value || null })}
           >
-            <option value="">{t('Todas las etiquetas', 'All tags')}</option>
+            <option value="">{t.library.allTags}</option>
             {[...tags].sort().map((item) => (
               <option key={item} value={item}>
                 #{item}
@@ -399,7 +386,7 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
             ))}
           </select>
           {filtered && (
-            <button className="icon" onClick={clear} aria-label={t('Limpiar filtros', 'Clear filters')}>
+            <button className="icon" onClick={clear} aria-label={t.library.clearFilters}>
               <X />
             </button>
           )}
@@ -420,25 +407,14 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
             <div className="empty">
               {filtered ? <Search /> : inbox ? <Inbox /> : mode === 'archive' ? <Archive /> : <Folder />}
               <strong>
-                {filtered
-                  ? t('Sin resultados', 'No results')
-                  : inbox
-                    ? t('Estás al día', 'You’re all caught up')
-                    : t('Todavía no hay notas', 'No notes yet')}
+                {filtered ? t.library.noResults : inbox ? t.library.caughtUp : t.library.noNotes}
               </strong>
               {filtered ? (
                 <button className="quiet small" onClick={clear}>
-                  {t('Limpiar filtros', 'Clear filters')}
+                  {t.library.clearFilters}
                 </button>
               ) : (
-                inbox && (
-                  <p>
-                    {t(
-                      'Graba o escribe una idea arriba. Podrás decidir después dónde guardarla.',
-                      'Record or write an idea above. Decide where it belongs later.',
-                    )}
-                  </p>
-                )
+                inbox && <p>{t.library.captureHint}</p>
               )}
             </div>
           )}
@@ -460,15 +436,13 @@ function useNoteActions(close?: () => void) {
   function archive(note: Note) {
     void action.run(async () => {
       await api(`/notes/${note.id}`, 'PUT', { ...fields(note), archived: !note.archived })
-      await finish(
-        note.archived ? t('Nota restaurada', 'Note restored') : t('Nota archivada', 'Note archived'),
-      )
+      await finish(note.archived ? t.note.restored : t.note.archived)
     })
   }
   function discard(note: Note) {
     void action.run(async () => {
       await api(`/notes/${note.id}`, 'DELETE')
-      await finish(t('Propuesta descartada', 'Proposal discarded'))
+      await finish(t.note.discarded)
     })
   }
   return { action, finish, archive, discard }
@@ -495,7 +469,8 @@ function useNoteMenu(note: Note, onOpen?: () => void, moves?: CardActions) {
   const review: RowAction | undefined =
     !note.reviewed && note.backlog_id && !note.archived
       ? {
-          label: t('Marcar como revisada', 'Mark reviewed'),
+          label: t.note.markReviewed,
+          releaseLabel: t.swipe.markReviewed,
           icon: <Check />,
           tone: 'positive',
           onClick: () =>
@@ -508,7 +483,8 @@ function useNoteMenu(note: Note, onOpen?: () => void, moves?: CardActions) {
   const filing: RowAction | undefined =
     backlog && backlog.role !== 'reader'
       ? {
-          label: note.archived ? t('Restaurar', 'Restore') : t('Archivar', 'Archive'),
+          label: note.archived ? t.note.restore : t.note.archive,
+          releaseLabel: note.archived ? t.swipe.restore : t.swipe.archive,
           icon: note.archived ? <ArchiveRestore /> : <Archive />,
           tone: note.archived ? 'positive' : 'archive',
           onClick: () => archive(note),
@@ -516,7 +492,8 @@ function useNoteMenu(note: Note, onOpen?: () => void, moves?: CardActions) {
       : undefined
   const removal: RowAction | undefined = proposal
     ? {
-        label: t('Descartar', 'Discard'),
+        label: t.note.discard,
+        releaseLabel: t.swipe.remove,
         icon: <Trash2 />,
         tone: 'remove',
         onClick: () => {
@@ -527,20 +504,20 @@ function useNoteMenu(note: Note, onOpen?: () => void, moves?: CardActions) {
     : undefined
   const controls = (
     <>
-      <ActionMenu menu={menu} label={t('Acciones de la nota', 'Note actions')}>
+      <ActionMenu menu={menu} label={t.note.actions}>
         <button onClick={open}>
           <NotebookPen />
-          {t('Abrir nota', 'Open note')}
+          {t.note.open}
         </button>
         {moves && (
           <>
             <button onClick={moves.up} disabled={action.pending || !moves.up}>
               <ArrowUp />
-              {t('Subir', 'Move up')}
+              {t.common.moveUp}
             </button>
             <button onClick={moves.down} disabled={action.pending || !moves.down}>
               <ArrowDown />
-              {t('Bajar', 'Move down')}
+              {t.common.moveDown}
             </button>
           </>
         )}
@@ -561,18 +538,13 @@ function useNoteMenu(note: Note, onOpen?: () => void, moves?: CardActions) {
       </ActionMenu>
       {proposal && confirming ? (
         <ConfirmDelete
-          title={t('Descartar propuesta', 'Discard proposal')}
+          title={t.note.discardProposal}
           item={note.title}
           action={action}
           onClose={() => confirm(false)}
           onConfirm={() => discard(note)}
         >
-          <p>
-            {t(
-              'Se eliminará la propuesta, no el original.',
-              'Only the proposal will be deleted, not the original.',
-            )}
-          </p>
+          <p>{t.note.discardWarning}</p>
         </ConfirmDelete>
       ) : (
         <Alert error={action.error} />
@@ -608,17 +580,23 @@ function NoteRow({
   const menu = useNoteMenu(note, onOpen)
   const edit: RowAction | undefined =
     !note.backlog_id && !note.archived
-      ? { label: t('Revisar', 'Review'), icon: <NotebookPen />, tone: 'edit', onClick: menu.open }
+      ? {
+          label: t.note.review,
+          releaseLabel: t.swipe.review,
+          icon: <NotebookPen />,
+          tone: 'edit',
+          onClick: menu.open,
+        }
       : undefined
   return (
     <article className="note-row">
       <SwipeRow
-        swipeRight={note.archived ? menu.filing : menu.review ?? edit}
-        swipeLeft={note.archived ? undefined : menu.removal ?? menu.filing}
+        swipeRight={note.archived ? menu.filing : (menu.review ?? edit)}
+        swipeLeft={note.archived ? undefined : (menu.removal ?? menu.filing)}
         disabled={menu.disabled}
       >
         <button className="row-title" {...menu.trigger} onClick={menu.open}>
-          <span className={`row-icon ${note.kind}`} title={kindLabels(t)[note.kind]}>
+          <span className={`row-icon ${note.kind}`} title={t.kinds[note.kind]}>
             <Icon />
           </span>
           <span className="clip">
@@ -637,7 +615,7 @@ function NoteRow({
                 ) : (
                   <span className="meta-space">
                     <CircleDashed size={13} />
-                    {t('Sin asignar', 'Unassigned')}
+                    {t.note.unassigned}
                   </span>
                 ))}
               {column && inBacklog && <span className="meta-space">{columnName(column, t)}</span>}
@@ -783,7 +761,7 @@ function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
                 {canEdit && (
                   <button
                     className="icon right"
-                    aria-label={t('Añadir nota', 'Add note')}
+                    aria-label={t.note.add}
                     onClick={() => openNote({ backlog, column: column.id })}
                   >
                     <Plus />
@@ -802,7 +780,7 @@ function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
               {canEdit && (
                 <button className="quiet small" onClick={() => openNote({ backlog, column: column.id })}>
                   <Plus />
-                  {t('Nueva nota', 'New note')}
+                  {t.note.new}
                 </button>
               )}
             </section>
@@ -811,8 +789,8 @@ function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
         {backlog.role === 'owner' && (
           <button
             className="icon"
-            aria-label={t('Editar columnas', 'Edit columns')}
-            title={t('Editar columnas', 'Edit columns')}
+            aria-label={t.backlog.editColumns}
+            title={t.backlog.editColumns}
             onClick={() => openBacklog(backlog, 'columns')}
           >
             <CirclePlus />
@@ -896,11 +874,11 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
     }
     void action.run(async () => {
       await api(note ? `/notes/${note.id}` : '/notes', note ? 'PUT' : 'POST', payload)
-      await finish(t('Nota guardada', 'Note saved'))
+      await finish(t.note.saved)
     })
   }
   return (
-    <Dialog title={note ? t('Nota', 'Note') : t('Nueva nota', 'New note')} onClose={close} wide>
+    <Dialog title={note ? t.note.label : t.note.new} onClose={close} wide>
       <form
         ref={formRef}
         className={`stack note-editor${sharing ? ' sharing' : ''}`}
@@ -913,8 +891,8 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
           ref={titleRef}
           className="note-title"
           name="title"
-          aria-label={t('Título', 'Title')}
-          placeholder={t('Sin título', 'Untitled')}
+          aria-label={t.note.title}
+          placeholder={t.note.untitled}
           rows={2}
           required
           maxLength={200}
@@ -929,14 +907,14 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
           rows={5}
           maxLength={100000}
           readOnly={readonly}
-          placeholder={t('Añade detalles…', 'Add details…')}
-          aria-label={t('Contenido', 'Content')}
+          placeholder={t.note.detailsHint}
+          aria-label={t.note.content}
           value={contentText}
           onChange={(e) => setContentText(e.target.value)}
         />
         <div className="pair">
           <label>
-            Backlog
+            {t.common.backlog}
             <select
               value={destination ?? ''}
               disabled={readonly}
@@ -947,20 +925,20 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
                 confirm(false)
               }}
             >
-              {(!note || note.author) && <option value="">{t('Bandeja privada', 'Private inbox')}</option>}
+              {(!note || note.author) && <option value="">{t.note.privateInbox}</option>}
               {backlogs
                 .filter((b) => b.role !== 'reader' || b.id === current?.id)
                 .map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.title}
-                    {b.shared ? ` · ${t('Compartido', 'Shared')}` : ''}
+                    {b.shared ? ` · ${t.backlog.shared}` : ''}
                   </option>
                 ))}
             </select>
           </label>
           {backlog && (
             <label>
-              {t('Estado', 'Status')}
+              {t.note.status}
               <select value={column} onChange={(e) => setColumn(e.target.value)} disabled={readonly}>
                 {backlog.columns.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -973,28 +951,28 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
         </div>
         <div className="pair">
           <label>
-            {t('Tipo', 'Type')}
+            {t.note.type}
             <select name="kind" defaultValue={note?.kind} disabled={readonly}>
               {kinds.map((k) => (
                 <option key={k} value={k}>
-                  {kindLabels(t)[k]}
+                  {t.kinds[k]}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            {t('Etiquetas', 'Tags')}
+            {t.note.tags}
             <input
               readOnly={readonly}
               name="tags"
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
-              placeholder={t('Separadas por comas', 'Comma separated')}
+              placeholder={t.note.tagsHint}
             />
           </label>
         </div>
         {sharing && sharedTags.length > 0 && (
-          <div className="metadata share-tags" aria-label={t('Etiquetas a compartir', 'Tags to share')}>
+          <div className="metadata share-tags" aria-label={t.note.tagsToShare}>
             {sharedTags.map((item) => (
               <span className="tag" key={item}>
                 #{item}
@@ -1006,17 +984,14 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
           <details className="source" open={Boolean(target.capture?.has_audio && !original)}>
             <summary>
               <Lock size={13} />
-              {t('Original privado', 'Private original')}
+              {t.note.privateOriginal}
             </summary>
             <OriginalContent source={source} />
           </details>
         )}
-        {sharing && (
+        {sharing && backlog && (
           <CheckRow value={confirmed} onChange={confirm}>
-            {t(
-              `Compartir el título, contenido y etiquetas con los miembros de «${backlog?.title}». El original seguirá siendo privado.`,
-              `Share this title, content and tags with members of “${backlog?.title}”. The original stays private.`,
-            )}
+            {t.note.confirmShare(backlog.title)}
           </CheckRow>
         )}
         <Alert error={action.error} />
@@ -1033,12 +1008,12 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
                   {note.archived ? (
                     <>
                       <ArchiveRestore />
-                      {t('Restaurar', 'Restore')}
+                      {t.note.restore}
                     </>
                   ) : (
                     <>
                       <Archive />
-                      {t('Archivar', 'Archive')}
+                      {t.note.archive}
                     </>
                   )}
                 </button>
@@ -1056,17 +1031,17 @@ export function NoteEditor({ target, close }: { target: EditorTarget; close: () 
                   }}
                 >
                   <Trash2 />
-                  {discard ? t('Confirmar descarte', 'Confirm discard') : t('Descartar', 'Discard')}
+                  {discard ? t.note.confirmDiscard : t.note.discard}
                 </button>
               )}
             </>
           )}
           <button className="secondary right" type="button" onClick={close}>
-            {readonly ? t('Cerrar', 'Close') : t('Cancelar', 'Cancel')}
+            {readonly ? t.common.close : t.common.cancel}
           </button>
           {!readonly && (
             <button className="primary" disabled={!canSave} type="submit">
-              {sharing ? t('Compartir nota', 'Share note') : t('Guardar', 'Save')}
+              {sharing ? t.note.share : t.common.save}
             </button>
           )}
         </div>
@@ -1085,13 +1060,13 @@ export function SearchDialog({ close }: { close: () => void }) {
     ? captures.filter((c) => (c.text || c.transcript)?.toLowerCase().includes(query.trim().toLowerCase()))
     : []
   return (
-    <Dialog title={t('Buscar', 'Search')} onClose={close} wide>
+    <Dialog title={t.common.search} onClose={close} wide>
       <input
         type="search"
         autoFocus
-        aria-label={t('Buscar en Cavilia', 'Search Cavilia')}
+        aria-label={t.library.searchAll}
         value={query}
-        placeholder={t('Notas, etiquetas, backlogs y originales…', 'Notes, tags, backlogs and originals…')}
+        placeholder={t.library.searchAllHint}
         onChange={(e) => search(e.target.value)}
       />
       <div className="search-results">
@@ -1103,14 +1078,14 @@ export function SearchDialog({ close }: { close: () => void }) {
         ))}
         {originals.length > 0 && (
           <h3>
-            <AudioLines size={16} /> {t('Originales', 'Originals')}
+            <AudioLines size={16} /> {t.nav.originals}
           </h3>
         )}
         {originals.slice(0, 10).map((c) => (
           <CaptureRow key={c.id} source={c} archive={c.state === 'ready'} onOpen={close} />
         ))}
         {!results.length && !spaces.length && !originals.length && (
-          <div className="empty">{t('Sin resultados', 'No results')}</div>
+          <div className="empty">{t.library.noResults}</div>
         )}
       </div>
     </Dialog>

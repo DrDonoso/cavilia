@@ -2,6 +2,36 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 test.use({ locale: 'es-ES' })
 
+test.describe('Navegador en alemán', () => {
+  test.use({ locale: 'de-AT' })
+
+  test('las cuotas conservan la coma y los controles caben en una pantalla estrecha', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 })
+    await page.goto('/admin')
+    await expect(page.getByRole('button', { name: 'Benutzer anlegen' })).toBeInViewport({ ratio: 1 })
+    const edit = page.getByRole('button', { name: 'Kontingente für @alex bearbeiten' })
+    await edit.tap()
+    const budget = page.getByRole('textbox', { name: /Klassifizierung \(USD/ })
+    await budget.fill('1,25')
+    await page.getByRole('button', { name: 'Kontingente speichern' }).tap()
+    await expect(page.getByRole('article', { name: '@alex' })).toContainText('0,00 USD / 1,25 USD')
+    await edit.tap()
+    await expect(budget).toHaveValue('1,25')
+    await page.keyboard.press('Escape')
+    await page.goto('/settings')
+    await page.getByRole('combobox', { name: 'Sprache' }).selectOption('fr')
+    await page.getByRole('button', { name: 'Revoir le guide' }).tap()
+    const guide = page.getByRole('dialog', { name: 'Premiers pas' })
+    for (const name of ['Envoyer la capture', 'Organiser', 'Enregistrer']) {
+      const button = guide.getByRole('button', { name, exact: true })
+      await expect(button).toBeInViewport({ ratio: 1 })
+      await button.tap()
+    }
+    await expect(page.getByText('Eine Leseecke am Fenster')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+})
+
 test('la guía permite practicar las tres acciones sin taparlas ni guardar el ejemplo', async ({ page }) => {
   await page.goto('/settings')
   await page.getByRole('button', { name: 'Repetir guía' }).tap()

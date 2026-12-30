@@ -10,7 +10,8 @@ import { columnName, useLocale } from './locale'
 import { Alert, CheckRow, Dialog, Loading, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
-type Tab = 'details' | 'columns' | 'members'
+const tabs = ['details', 'columns', 'members'] as const
+type Tab = (typeof tabs)[number]
 const colors = ['iris', 'fern', 'ochre', 'rose', 'blue', 'stone'] as const
 
 function moved<T>(items: T[], from: number, to: number) {
@@ -65,7 +66,7 @@ export function BacklogLink({
 }) {
   const { t } = useLocale()
   const owner = backlog.role === 'owner'
-  const label = t(`Editar ${backlog.title}`, `Edit ${backlog.title}`)
+  const label = t.backlog.edit(backlog.title)
   const menu = useContextMenu(owner)
 
   return (
@@ -90,13 +91,13 @@ export function BacklogLink({
       >
         <span className={`space-dot ${backlog.color}`} />
         <span className="clip">{backlog.title}</span>
-        {backlog.shared && <UsersRound className="right" size={15} aria-label={t('Compartido', 'Shared')} />}
+        {backlog.shared && <UsersRound className="right" size={15} aria-label={t.backlog.shared} />}
       </NavLink>
       {owner && (
         <button
           className="icon backlog-options"
           aria-label={label}
-          title={t('Cambiar nombre y color', 'Edit name and color')}
+          title={t.backlog.editAppearance}
           aria-haspopup="dialog"
           aria-expanded={Boolean(menu.anchor)}
           onClick={(event) => menu.openBelow(event.currentTarget)}
@@ -124,18 +125,13 @@ export function BacklogDialog({
   const { backlogs } = useWorkspace()
   const [active, setActive] = useState(tab)
   const fresh = backlogs.find((b) => b.id === backlog?.id)
-  const tabs: Record<Tab, string> = {
-    details: t('Detalles', 'Details'),
-    columns: t('Columnas', 'Columns'),
-    members: t('Miembros', 'Members'),
-  }
   return (
-    <Dialog title={backlog?.title ?? t('Nuevo backlog', 'New backlog')} onClose={close}>
+    <Dialog title={backlog?.title ?? t.backlog.new} onClose={close}>
       {backlog && (
         <div className="tabs form-tabs">
-          {(Object.keys(tabs) as Tab[]).map((key) => (
+          {tabs.map((key) => (
             <button key={key} aria-pressed={active === key} onClick={() => setActive(key)}>
-              {tabs[key]}
+              {t.backlog[key]}
             </button>
           ))}
         </div>
@@ -167,14 +163,6 @@ function Details({
   const navigate = useNavigate()
   const action = useAction()
   const [color, setColor] = useState(backlog?.color ?? 'iris')
-  const names = [
-    t('Violeta', 'Violet'),
-    t('Verde', 'Green'),
-    t('Ocre', 'Ochre'),
-    t('Rosa', 'Pink'),
-    t('Azul', 'Blue'),
-    t('Gris', 'Gray'),
-  ]
   return (
     <form
       className="stack"
@@ -194,14 +182,12 @@ function Details({
           await refresh()
           close()
           if (!backlog) navigate(`/b/${result.id}`)
-          notify(
-            backlog ? t('Backlog actualizado', 'Backlog updated') : t('Backlog creado', 'Backlog created'),
-          )
+          notify(backlog ? t.backlog.updated : t.backlog.created)
         })
       }}
     >
       <label>
-        {t('Nombre del backlog', 'Backlog name')}
+        {t.backlog.name}
         <input
           name="title"
           required
@@ -209,16 +195,16 @@ function Details({
           autoFocus
           maxLength={80}
           defaultValue={backlog?.title}
-          placeholder={t('Ej. Casa', 'e.g. Home')}
+          placeholder={t.backlog.nameHint}
         />
       </label>
-      <div className="actions" role="group" aria-label="Color">
-        {colors.map((c, i) => (
+      <div className="actions" role="group" aria-label={t.backlog.color}>
+        {colors.map((c) => (
           <button
             key={c}
             type="button"
-            aria-label={names[i]}
-            title={names[i]}
+            aria-label={t.colors[c]}
+            title={t.colors[c]}
             aria-pressed={color === c}
             className={`swatch ${c}`}
             onClick={() => setColor(c)}
@@ -229,29 +215,24 @@ function Details({
       </div>
       {!compact && (
         <label>
-          {t('Descripción', 'Description')}
+          {t.backlog.description}
           <textarea
             rows={4}
             name="description"
             defaultValue={backlog?.description}
             maxLength={1000}
-            placeholder={t('¿Qué tipo de ideas quieres guardar aquí?', 'What ideas belong here?')}
+            placeholder={t.backlog.descriptionHint}
           />
-          <small>
-            {t(
-              'La descripción ayuda a la IA a encontrar el destino correcto.',
-              'This helps AI find the right backlog.',
-            )}
-          </small>
+          <small>{t.backlog.descriptionHelp}</small>
         </label>
       )}
       <Alert error={action.error} />
       <div className="actions end">
         <button type="button" className="secondary" onClick={close}>
-          {t('Cancelar', 'Cancel')}
+          {t.common.cancel}
         </button>
         <button type="submit" className="primary" disabled={action.pending}>
-          {backlog ? t('Guardar', 'Save') : t('Crear backlog', 'Create backlog')}
+          {backlog ? t.common.save : t.backlog.create}
         </button>
       </div>
     </form>
@@ -287,7 +268,7 @@ function Columns({ backlog, close }: { backlog: Backlog; close: () => void }) {
         <div className="actions" key={column.id}>
           <input
             value={column.name}
-            aria-label={t(`Columna ${i + 1}`, `Column ${i + 1}`)}
+            aria-label={t.backlog.column(i + 1)}
             placeholder={columnName(column, t)}
             required={!['todo', 'doing', 'done'].includes(column.id)}
             maxLength={64}
@@ -299,7 +280,7 @@ function Columns({ backlog, close }: { backlog: Backlog; close: () => void }) {
             className="icon"
             type="button"
             disabled={!i}
-            aria-label={t('Subir', 'Move up')}
+            aria-label={t.common.moveUp}
             onClick={() => setColumns(moved(columns, i, i - 1))}
           >
             <ArrowUp />
@@ -308,7 +289,7 @@ function Columns({ backlog, close }: { backlog: Backlog; close: () => void }) {
             className="icon"
             type="button"
             disabled={i === columns.length - 1}
-            aria-label={t('Bajar', 'Move down')}
+            aria-label={t.common.moveDown}
             onClick={() => setColumns(moved(columns, i, i + 1))}
           >
             <ArrowDown />
@@ -317,7 +298,7 @@ function Columns({ backlog, close }: { backlog: Backlog; close: () => void }) {
             className="icon"
             type="button"
             disabled={columns.length === 1}
-            aria-label={t('Quitar columna', 'Remove column')}
+            aria-label={t.backlog.removeColumn}
             onClick={() => remove(column)}
           >
             <X />
@@ -331,13 +312,13 @@ function Columns({ backlog, close }: { backlog: Backlog; close: () => void }) {
         onClick={() => setColumns([...columns, { name: '', id: clientId() }])}
       >
         <Plus />
-        {t('Añadir columna', 'Add column')}
+        {t.backlog.addColumn}
       </button>
       {affected.length > 0 && (
         <label>
-          {t(`Mover ${affected.length} notas a`, `Move ${affected.length} notes to`)}
+          {t.backlog.moveNotes(affected.length)}
           <select value={destination} required onChange={(e) => setDestination(e.target.value)}>
-            <option value="">{t('Elige un destino', 'Choose a destination')}</option>
+            <option value="">{t.backlog.chooseDestination}</option>
             {columns.map((c) => (
               <option key={c.id} value={c.id}>
                 {columnName(c, t)}
@@ -349,7 +330,7 @@ function Columns({ backlog, close }: { backlog: Backlog; close: () => void }) {
       <Alert error={action.error} />
       <div className="actions end">
         <button type="submit" className="primary" disabled={action.pending}>
-          {t('Guardar columnas', 'Save columns')}
+          {t.backlog.saveColumns}
         </button>
       </div>
     </form>
@@ -360,10 +341,7 @@ export function ShareWarning({ checked, onChange }: { checked: boolean; onChange
   const { t } = useLocale()
   return (
     <CheckRow value={checked} onChange={onChange}>
-      {t(
-        'Entiendo que se compartirán todas las notas, incluidas las archivadas. Los originales seguirán siendo privados.',
-        'I understand all notes will be shared, including archived notes. Original captures stay private.',
-      )}
+      {t.backlog.shareWarning}
     </CheckRow>
   )
 }
@@ -372,8 +350,8 @@ export function RoleOptions() {
   const { t } = useLocale()
   return (
     <>
-      <option value="editor">{t('Editor', 'Editor')}</option>
-      <option value="reader">{t('Lector', 'Reader')}</option>
+      <option value="editor">{t.backlog.editor}</option>
+      <option value="reader">{t.backlog.reader}</option>
     </>
   )
 }
@@ -398,12 +376,7 @@ function Members({ backlog }: { backlog: Backlog }) {
   }
   return (
     <div className="stack">
-      <p className="muted">
-        {t(
-          'Añade a alguien con cuenta. Los editores organizan y modifican notas. Los lectores solo pueden consultarlas.',
-          'Add an existing user. Editors can organize and edit notes. Readers can only view them.',
-        )}
-      </p>
+      <p className="muted">{t.backlog.memberHelp}</p>
       <form
         className="stack"
         onSubmit={(event) => {
@@ -416,15 +389,15 @@ function Members({ backlog }: { backlog: Backlog }) {
             required
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder={t('Usuario', 'Username')}
-            aria-label={t('Usuario', 'Username')}
+            placeholder={t.auth.username}
+            aria-label={t.auth.username}
           />
-          <select name="role" aria-label={t('Permiso', 'Role')} defaultValue="reader">
+          <select name="role" aria-label={t.backlog.role} defaultValue="reader">
             <RoleOptions />
           </select>
           <button className="primary" disabled={action.pending || (!backlog.shared && !confirmed)}>
             <Plus />
-            {t('Añadir', 'Add')}
+            {t.common.add}
           </button>
         </div>
         {!backlog.shared && <ShareWarning checked={confirmed} onChange={confirm} />}
@@ -434,7 +407,7 @@ function Members({ backlog }: { backlog: Backlog }) {
       <div>
         <div className="person">
           <strong>{user.name}</strong>
-          <small className="right">{t('Propietario', 'Owner')}</small>
+          <small className="right">{t.backlog.owner}</small>
         </div>
         {members.data?.map((m) => (
           <div className="person" key={m.id}>
@@ -444,7 +417,7 @@ function Members({ backlog }: { backlog: Backlog }) {
             </span>
             <select
               className="right"
-              aria-label={t(`Permiso de ${m.name}`, `Role for ${m.name}`)}
+              aria-label={t.backlog.roleFor(m.name)}
               value={m.role}
               disabled={action.pending}
               onChange={(e) => change(m.username, e.target.value)}
@@ -453,7 +426,7 @@ function Members({ backlog }: { backlog: Backlog }) {
             </select>
             <button
               className="icon"
-              aria-label={t('Retirar acceso', 'Remove access')}
+              aria-label={t.backlog.removeAccess}
               disabled={action.pending}
               onClick={() =>
                 action.run(async () => {

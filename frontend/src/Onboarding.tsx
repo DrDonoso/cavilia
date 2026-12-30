@@ -15,29 +15,20 @@ export function Onboarding({ inbox, onClose }: Props) {
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const panel = useRef<HTMLDialogElement>(null)
   const target = useRef<HTMLButtonElement>(null)
-  const idea = t('Comprar pilas para el mando', 'Buy batteries for the remote')
-  const progress = t(`Práctica · ${step} de 3`, `Practice · ${step} of 3`)
+  const idea = t.guide.idea
+  const progress = t.guide.progress(step)
   const instructions = [
     {
-      title: t('Captura una idea', 'Capture an idea'),
-      body: t(
-        'Puedes escribir o grabar en privado. Pulsa la flecha para probar. El ejemplo no se guardará.',
-        'Write or record in private. Press the arrow to try it. This example won’t be saved.',
-      ),
+      title: t.guide.captureTitle,
+      body: t.guide.captureBody,
     },
     {
-      title: t('Retoma la idea', 'Pick up the thread'),
-      body: t(
-        'Puedes decidir más tarde qué hacer con ella. Pulsa Organizar para convertirla en nota.',
-        'Decide what to do with it later. Press Organize to turn the idea into a note.',
-      ),
+      title: t.guide.organizeTitle,
+      body: t.guide.organizeBody,
     },
     {
-      title: t('Guarda por temas', 'Group your notes'),
-      body: t(
-        'Un backlog reúne notas sobre un tema. Pulsa Guardar para añadirla a «Casa».',
-        'A backlog groups notes by topic. Press Save to put this one in “Home”.',
-      ),
+      title: t.guide.saveTitle,
+      body: t.guide.saveBody,
     },
   ]
 
@@ -86,16 +77,14 @@ export function Onboarding({ inbox, onClose }: Props) {
 
   function finish() {
     close()
-    notify(
-      t('Práctica terminada. El ejemplo no se ha guardado.', 'Practice complete. The example wasn’t saved.'),
-    )
+    notify(t.guide.finished)
   }
 
   return createPortal(
     <dialog
       ref={panel}
       className={`guide${step < 3 ? ' anchored' : ''}`}
-      aria-label={t('Guía de inicio', 'Getting started')}
+      aria-label={t.guide.title}
       onCancel={(event) => {
         event.preventDefault()
         close()
@@ -103,23 +92,17 @@ export function Onboarding({ inbox, onClose }: Props) {
     >
       {step === 1 ? (
         <div className="capture-box">
-          <textarea
-            readOnly
-            tabIndex={-1}
-            rows={2}
-            aria-label={t('Idea de ejemplo', 'Example idea')}
-            value={idea}
-          />
+          <textarea readOnly tabIndex={-1} rows={2} aria-label={t.guide.exampleIdea} value={idea} />
           <div className="capture-bar">
-            <span className="tag accent">{t('Ejemplo', 'Example')}</span>
+            <span className="tag accent">{t.guide.example}</span>
             <span className="capture-info right">
               <Lock size={13} />
-              {t('Privado', 'Private')}
+              {t.capture.private}
             </span>
             <button
               ref={target}
               className="send guide-target"
-              aria-label={t('Enviar captura', 'Send capture')}
+              aria-label={t.capture.send}
               aria-describedby="guide-progress guide-instruction"
               onClick={() => setStep(2)}
             >
@@ -130,7 +113,7 @@ export function Onboarding({ inbox, onClose }: Props) {
       ) : step === 2 ? (
         <div className="guide-review">
           <div className="list-bar">
-            <h2>{t('Por revisar', 'To review')}</h2>
+            <h2>{t.library.toReview}</h2>
           </div>
           <div className="row">
             <div className="row-title">
@@ -139,7 +122,7 @@ export function Onboarding({ inbox, onClose }: Props) {
               </span>
               <div>
                 <strong>{idea}</strong>
-                <small>{t('Ejemplo · Sin organizar', 'Example · Unsorted')}</small>
+                <small>{t.guide.unsorted}</small>
               </div>
             </div>
             <button
@@ -148,20 +131,20 @@ export function Onboarding({ inbox, onClose }: Props) {
               aria-describedby="guide-progress guide-instruction"
               onClick={() => setStep(3)}
             >
-              {t('Organizar', 'Organize')}
+              {t.capture.organize}
             </button>
           </div>
         </div>
       ) : (
         <div className="guide-note stack">
-          <h2>{t('Nueva nota', 'New note')}</h2>
+          <h2>{t.note.new}</h2>
           <strong>{idea}</strong>
           <div className="actions wrap">
             <div>
-              <small>Backlog</small>
+              <small>{t.common.backlog}</small>
               <span className="meta-space">
                 <span className="space-dot fern" />
-                {t('Casa (ejemplo)', 'Home (example)')}
+                {t.guide.home}
               </span>
             </div>
             <button
@@ -170,7 +153,7 @@ export function Onboarding({ inbox, onClose }: Props) {
               aria-describedby="guide-progress guide-instruction"
               onClick={finish}
             >
-              {t('Guardar', 'Save')}
+              {t.common.save}
             </button>
           </div>
         </div>
@@ -184,7 +167,7 @@ export function Onboarding({ inbox, onClose }: Props) {
             {progress}
           </div>
           <button className="quiet small right" onClick={close}>
-            {t('Saltar', 'Skip')}
+            {t.guide.skip}
           </button>
         </div>
         <div id="guide-instruction">
