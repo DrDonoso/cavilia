@@ -9,6 +9,10 @@ Locale = Literal["en", "es"]
 MemberRole = Literal["editor", "reader"]
 Role = Literal["owner", "editor", "reader"]
 Kind = Literal["idea", "task", "improvement", "bug", "reminder"]
+SortField = Literal[
+    "created_at", "updated_at", "title", "kind", "column_id", "tags", "reviewed", "content"
+]
+SortDirection = Literal["asc", "desc"]
 CaptureState = Literal["queued", "processing", "failed", "manual", "ready"]
 
 
@@ -90,6 +94,22 @@ class Member(Base):
     role: Mapped[MemberRole] = mapped_column(String)
 
 
+class BacklogPreference(Base):
+    __tablename__ = "backlog_preferences"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    backlog_id: Mapped[int] = mapped_column(
+        ForeignKey("backlogs.id", ondelete="CASCADE"), primary_key=True
+    )
+    board: Mapped[bool]
+    sort_by: Mapped[SortField] = mapped_column(String)
+    direction: Mapped[SortDirection] = mapped_column(String)
+    kind: Mapped[Kind | None] = mapped_column(String)
+    tag: Mapped[str | None]
+
+
 class Capture(Base):
     __tablename__ = "captures"
     __table_args__ = (
@@ -122,6 +142,7 @@ class Note(Base):
     backlog_id: Mapped[int | None] = mapped_column(ForeignKey("backlogs.id"), index=True)
     suggested_backlog_id: Mapped[int | None] = mapped_column(ForeignKey("backlogs.id"))
     column_id: Mapped[str | None]
+    board_position: Mapped[int | None]
     title: Mapped[str]
     content: Mapped[str]
     kind: Mapped[Kind] = mapped_column(String)

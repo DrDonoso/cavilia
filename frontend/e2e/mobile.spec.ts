@@ -265,6 +265,75 @@ test('cancelar, cambiar de fila o desplazar la lista no activa acciones', async 
   await expect(rows.first().getByRole('button', { name: 'Marcar como revisada' })).toBeVisible()
 })
 
+test('arrastrar una tarjeta reordena y mantener sin mover abre las acciones', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/b/2')
+  await page.getByRole('button', { name: 'Tablero', exact: true }).tap()
+  const board = page.locator('.board')
+  const lane = board.locator('.lane').first()
+  const cards = lane.locator('.card')
+  const titles = lane.locator('.card-title')
+  const map = 'Mapa ilustrado del barrio'
+  const paper = 'Pedir muestras de papel'
+  const finger = await touchOn(cards.first(), browserName)
+  const end = await pointIn(cards.last())
+  await finger('down', await pointIn(cards.first()))
+  await expect(lane.locator('.moving')).toContainText(map)
+  await finger('move', end)
+  await expect(cards.last()).toHaveAttribute('data-drop', 'after')
+  await finger('up', end)
+  await expect(titles).toHaveText([paper, map])
+  await expect(board).toHaveAttribute('aria-busy', 'false')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  const start = await pointIn(cards.first())
+  await finger('down', start)
+  await expect(lane.locator('.moving')).toContainText(paper)
+  await finger('up', start)
+  const menu = page.getByRole('dialog', { name: 'Acciones de la nota' })
+  await menu.getByRole('button', { name: 'Bajar' }).tap()
+  await expect(titles).toHaveText([map, paper])
+  await expect(board).toHaveAttribute('aria-busy', 'false')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('en el tablero se puede desplazar el dedo hasta otra columna vacía', async ({ page, browserName }) => {
+  await page.goto('/b/1')
+  await page.getByRole('button', { name: 'Tablero', exact: true }).tap()
+  const board = page.locator('.board')
+  const card = board.locator('.card').first()
+  const start = await pointIn(card)
+  const edge = { x: await board.evaluate((el) => el.getBoundingClientRect().right - 6), y: start.y }
+  const finger = await touchOn(card, browserName)
+  await finger('down', start)
+  await expect(board.locator('.moving')).toBeVisible()
+  await finger('move', edge)
+  await expect
+    .poll(() => board.evaluate((el) => el.scrollWidth - el.scrollLeft - el.clientWidth))
+    .toBeLessThan(2)
+  const lane = board.locator('.lane').last()
+  const end = await pointIn(lane)
+  await finger('move', end)
+  await expect(lane.locator('[data-drop]')).toBeVisible()
+  await finger('up', end)
+  await expect(lane.locator('.card')).toContainText('Un rincón de lectura')
+  await expect(board).toHaveAttribute('aria-busy', 'false')
+})
+
+test('ordenar y guardar vista caben en una pantalla estrecha', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto('/b/2')
+  await page.getByRole('button', { name: 'Ordenar', exact: true }).tap()
+  await page.getByRole('combobox', { name: 'Ordenar por' }).selectOption('title')
+  await page.getByRole('combobox', { name: 'Dirección' }).selectOption('asc')
+  await page.getByRole('button', { name: 'Guardar vista' }).tap()
+  await expect(page.getByRole('button', { name: 'Borrar vista guardada' })).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.note-row strong').first()).toHaveText('Ajustar la paleta de la colección')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
 test('arrastrar un backlog lo mueve y soltar sin mover abre la edición', async ({ page, browserName }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Abrir menú' }).tap()

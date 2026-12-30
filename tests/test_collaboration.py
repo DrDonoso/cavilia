@@ -136,6 +136,140 @@ async def test_invalid_backlog_order_leaves_the_saved_order_intact(
         assert await backlog_ids(admin) == [last, first]
 
 
+async def test_saved_view_is_private_to_each_member_and_backlog(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    path = "/api/backlogs"
+    shared = (await admin.post(path, json={"title": "Shared"})).json()["id"]
+    await admin.post(path, json={"title": "Private"})
+    url = f"{path}/{shared}/view"
+    view = {"board": True, "sort_by": "title", "direction": "asc", "kind": "task", "tag": "diy"}
+    assert (await member.put(url, json=view)).status_code == 404
+    assert (await member.delete(url)).status_code == 404
+    grant = {"username": "guest", "role": "reader", "confirm_share": True}
+    await admin.put(f"{path}/{shared}/members", json=grant)
+    assert (await member.put(url, json=view)).status_code == 204
+    assert [b["saved_view"] for b in (await admin.get(path)).json()] == [None, None]
+
+    async with browser() as other_device:
+        await other_device.post("/api/auth/login", json=credentials("guest"))
+        assert (await other_device.get(path)).json()[0]["saved_view"] == view
+        replacement = {**view, "board": False, "direction": "desc", "kind": None, "tag": None}
+        assert (await other_device.put(url, json=replacement)).status_code == 204
+    for invalid in [{"sort_by": "author_id"}, {"direction": "up"}, {"query": "not saved"}]:
+        assert (await member.put(url, json={**view, **invalid})).status_code == 422
+    assert (await member.get(path)).json()[0]["saved_view"] == replacement
+    assert (await admin.put(url, json=view)).status_code == 204
+    assert (await member.delete(url)).status_code == 204
+    assert (await member.get(path)).json()[0]["saved_view"] is None
+    assert [b["saved_view"] for b in (await admin.get(path)).json()] == [view, None]
+
+
+async def test_card_position_is_shared_without_editing_or_reviewing_notes(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    bid = (await admin.post("/api/backlogs", json={"title": "Board"})).json()["id"]
+    grant = {"username": "guest", "role": "editor", "confirm_share": True}
+    await admin.put(f"/api/backlogs/{bid}/members", json=grant)
+    note = {"backlog_id": bid, "kind": "task", "content": "", "tags": [], "confirm_share": True}
+    for title in ["A", "B", "C"]:
+        await admin.post("/api/notes", json={**note, "title": title})
+    before = (await member.get("/api/notes")).json()
+    c, b, a = before
+    url = f"/api/notes/{a['id']}/position"
+    move = {
+        "backlog_id": bid,
+        "from_column_id": "todo",
+        "column_id": "todo",
+        "anchor_id": c["id"],
+        "side": "before",
+    }
+    assert (await member.put(url, json=move)).status_code == 204
+    assert (await member.get("/api/notes")).json() == [
+        {**c, "board_position": 1},
+        {**b, "board_position": 2},
+        {**a, "board_position": 0},
+    ]
+    owner_notes = (await admin.get("/api/notes")).json()
+    assert [n["title"] for n in sorted(owner_notes, key=lambda n: n["board_position"])] == [
+        "A",
+        "C",
+        "B",
+    ]
+    assert (await member.put(url, json={**move, "side": "after"})).status_code == 204
+    assert [n["board_position"] for n in (await admin.get("/api/notes")).json()] == [0, 2, 1]
+
+    empty = {**move, "column_id": "doing", "anchor_id": None}
+    assert (await member.put(url, json=empty)).status_code == 204
+    moved = (await member.get("/api/notes")).json()[-1]
+    assert moved["column_id"] == "doing" and moved["board_position"] == 0 and moved["reviewed"]
+    back = {**move, "from_column_id": "doing", "anchor_id": b["id"]}
+    assert (await member.put(url, json=back)).status_code == 204
+    assert [n["board_position"] for n in (await admin.get("/api/notes")).json()] == [0, 2, 1]
+
+
+async def test_only_staying_in_the_same_active_column_preserves_a_rank(admin: AsyncClient) -> None:
+    bid = (await admin.post("/api/backlogs", json={"title": "Board"})).json()["id"]
+    note = {"title": "Card", "content": "", "kind": "task", "tags": [], "backlog_id": bid}
+    first, second, third = [(await admin.post("/api/notes", json=note)).json() for _ in range(3)]
+    url = f"/api/notes/{first['id']}"
+    move = {
+        "backlog_id": bid,
+        "from_column_id": "todo",
+        "column_id": "todo",
+        "anchor_id": third["id"],
+        "side": "before",
+    }
+    assert (await admin.put(url + "/position", json=move)).status_code == 204
+    edited = (await admin.put(url, json={**note, "title": "Edited"})).json()
+    assert edited["board_position"] == 0
+    archived = (await admin.put(url, json={**edited, "archived": True})).json()
+    assert archived["board_position"] is None
+    changed = await admin.put(f"/api/notes/{second['id']}", json={**note, "column_id": "done"})
+    assert changed.json()["board_position"] is None
+    board = {"columns": [{"id": "done", "name": ""}], "move_to": "done"}
+    assert (await admin.put(f"/api/backlogs/{bid}/columns", json=board)).status_code == 200
+    assert all(n["board_position"] is None for n in (await admin.get("/api/notes")).json())
+
+
+async def test_invalid_or_stale_moves_leave_the_board_intact(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    bid = (await admin.post("/api/backlogs", json={"title": "Board"})).json()["id"]
+    grant = {"username": "guest", "role": "reader", "confirm_share": True}
+    await admin.put(f"/api/backlogs/{bid}/members", json=grant)
+    note = {
+        "title": "Card",
+        "content": "",
+        "kind": "idea",
+        "tags": [],
+        "backlog_id": bid,
+        "confirm_share": True,
+    }
+    for change in [{}, {"column_id": "doing"}, {"archived": True}, {"backlog_id": None}]:
+        await admin.post("/api/notes", json={**note, **change})
+    before = (await admin.get("/api/notes")).json()
+    private, archived, target, card = before
+    url = f"/api/notes/{card['id']}/position"
+    move = {
+        "backlog_id": bid,
+        "from_column_id": "todo",
+        "column_id": "doing",
+        "anchor_id": target["id"],
+        "side": "after",
+    }
+    assert (await member.put(url, json=move)).status_code == 404
+    for changes in [
+        {"column_id": "missing"},
+        {"from_column_id": "doing"},
+        {"anchor_id": private["id"]},
+        {"column_id": "todo", "anchor_id": archived["id"]},
+        {"column_id": "todo", "anchor_id": card["id"]},
+    ]:
+        assert (await admin.put(url, json={**move, **changes})).status_code == 409
+    assert (await admin.get("/api/notes")).json() == before
+
+
 async def test_optional_smtp_and_single_use_invitation(
     admin: AsyncClient, member: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

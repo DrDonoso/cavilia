@@ -1,0 +1,12 @@
+{
+  "type": "new",
+  "audience": "all",
+  "es": {
+    "title": "Ordena las notas y guarda tu vista",
+    "body": "Elige el campo y el sentido en «Ordenar». «Guardar vista» recuerda la pestaña, el orden y los filtros de cada backlog en tus dispositivos, sin guardar la búsqueda. En el tablero, arrastra tarjetas dentro de una columna o entre columnas, o usa «Subir» y «Bajar». El orden del tablero es común para todos."
+  },
+  "en": {
+    "title": "Sort notes and save your view",
+    "body": "Choose a field and direction in Sort. Save view remembers each backlog’s tab, sort and filters across your devices, but not your search. On the board, drag cards within or between columns, or use Move up and Move down. Everyone sees the same board order."
+  }
+}

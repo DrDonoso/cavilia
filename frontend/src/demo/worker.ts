@@ -1,7 +1,8 @@
 import { delay, http, HttpResponse } from 'msw'
 import { setupWorker } from 'msw/browser'
-import type { Backlog, Capture, Models, Note, Status } from '../api/client'
+import type { Backlog, Capture, CardMove, Models, Note, SavedView, Status } from '../api/client'
 import { browserLocale, translate } from '../locale'
+import { columnCards, placeCard } from '../noteOrder'
 import { newsFor } from '../whatsNew/notes'
 import { sample } from './sample'
 
@@ -40,6 +41,7 @@ function createNote(input: Models['NewNote']): Note {
     backlog_id,
     capture_id: capture_id ?? null,
     column_id: space ? (column_id ?? space.columns[0].id) : null,
+    board_position: null,
     archived,
     created_at: time,
     updated_at: time,
@@ -159,12 +161,35 @@ async function orderBacklogs(request: Request) {
   return ok()
 }
 
+async function moveCard(request: Request, note: Note) {
+  const move: CardMove = await request.json()
+  const space = backlogs.find((b) => b.id === move.backlog_id)
+  if (!space || space.role === 'reader') return fail('not_found', 404)
+  if (!space.columns.some((c) => c.id === move.column_id)) return fail('invalid_column', 409)
+  if (note.backlog_id !== space.id || note.archived || note.column_id !== move.from_column_id)
+    return fail('board_changed', 409)
+  const active = notes.filter((n) => n.backlog_id === space.id && !n.archived)
+  const cards = columnCards(active, move.column_id)
+  const next = placeCard(cards, note, move)
+  if (!next) return fail('board_changed', 409)
+  if (next.every((card, i) => card === cards[i])) return ok()
+  if (note.column_id !== move.column_id) {
+    note.column_id = move.column_id
+    note.updated_at = new Date().toISOString()
+    note.reviewed = true
+  }
+  next.forEach((card, i) => {
+    card.board_position = i
+  })
+  return ok()
+}
+
 async function backlogApi(request: Request, id: number, sub: string, target: string) {
   const space = backlogs.find((b) => b.id === id)
   if (request.method === 'GET' && !id) return HttpResponse.json(backlogs)
   if (request.method === 'POST') {
     const data: Models['BacklogInput'] = await request.json()
-    const added: Backlog = { ...data, id: ++serial, shared: false, role: 'owner', columns }
+    const added: Backlog = { ...data, id: ++serial, shared: false, role: 'owner', columns, saved_view: null }
     backlogs.push(added)
     return HttpResponse.json(added)
   }
@@ -175,6 +200,14 @@ async function backlogApi(request: Request, id: number, sub: string, target: str
       if (notes[i].backlog_id === id) notes.splice(i, 1)
       else if (notes[i].suggested_backlog_id === id) notes[i].suggested_backlog_id = null
     }
+    return ok()
+  }
+  if (space && sub === 'view') {
+    if (request.method === 'DELETE') space.saved_view = null
+    else if (request.method === 'PUT') {
+      const { board, sort_by, direction, kind, tag }: SavedView = await request.json()
+      space.saved_view = { board, sort_by, direction, kind, tag }
+    } else return fail('not_found', 404)
     return ok()
   }
   if (!space || space.role !== 'owner') return fail('forbidden')
@@ -189,6 +222,8 @@ async function backlogApi(request: Request, id: number, sub: string, target: str
       if (!data.columns.some((c) => c.id === note.column_id)) {
         if (!data.move_to) return fail('column_in_use')
         note.column_id = data.move_to
+        note.board_position = null
+        note.updated_at = new Date().toISOString()
       }
     }
     space.columns = data.columns
@@ -306,6 +341,7 @@ export const worker = setupWorker(
       }
       const note = notes.find((n) => n.id === id)
       if (!note) return fail('not_found')
+      if (sub === 'position' && method === 'PUT') return moveCard(request, note)
       if (sub === 'review') {
         note.reviewed = true
         return ok()
@@ -321,7 +357,17 @@ export const worker = setupWorker(
         !data.confirm_share
       )
         return fail('confirm_share')
-      Object.assign(note, data, { reviewed: Boolean(data.backlog_id), suggested_backlog_id: null })
+      if (
+        data.backlog_id !== note.backlog_id ||
+        data.column_id !== note.column_id ||
+        data.archived !== note.archived
+      )
+        note.board_position = null
+      Object.assign(note, data, {
+        reviewed: Boolean(data.backlog_id),
+        suggested_backlog_id: null,
+        updated_at: new Date().toISOString(),
+      })
       return HttpResponse.json(note)
     }
     return fail('not_found')

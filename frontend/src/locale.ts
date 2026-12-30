@@ -57,6 +57,10 @@ export function errorText(t: Translate, code: string) {
       'La lista de backlogs ha cambiado. Vuelve a ordenarla.',
       'Your backlog list has changed. Please reorder it again.',
     ),
+    board_changed: t(
+      'El tablero ha cambiado. Comprueba la posición de las tarjetas y vuelve a intentarlo.',
+      'The board has changed. Check the card positions and try again.',
+    ),
     forbidden: t('No tienes permiso para esta acción.', 'You don’t have permission to do that.'),
     not_found: t(
       'El elemento no existe o ya no tienes acceso.',
