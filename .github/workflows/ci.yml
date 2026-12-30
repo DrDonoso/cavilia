@@ -6,14 +6,28 @@ on:
   workflow_dispatch:
   workflow_call:
 
-permissions:
-  contents: read
+# Each job grants itself only what it needs: read access to the repository at most.
+permissions: {}
 
+# A new push to a pull request cancels the run of its previous commit. Every other run, including
+# the call from the publish workflow, gets a group of its own and is never cancelled or queued.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-run-{1}', github.workflow, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Job ids are the check names, and the ruleset on main requires `application`: no `name:` keys.
+#
+# Every job runs on GitHub-hosted runners: never add self-hosted ones to a public repository, where
+# pull requests from forks could run their own code on them.
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
     services:
       postgres:
+        # Dependabot does not update service images: keep it in step with docker-compose.yml.
         image: postgres:18-alpine
         env:
           POSTGRES_USER: cavilia
@@ -28,13 +42,22 @@ jobs:
       POSTGRES_DB: cavilia_test
       POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Keep Python and uv in step with the python and uv images in the Dockerfile.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.13"
+      - name: uv.lock resolves from PyPI only
+        run: |
+          if grep -oE 'https?://[^/"]+' uv.lock | sort -u | grep -vxE 'https://(pypi\.org|files\.pythonhosted\.org)'; then
+            echo "::error file=uv.lock::Lock the dependencies against PyPI (https://pypi.org/simple), not a mirror"
+            exit 1
+          fi
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
@@ -54,16 +77,29 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Keep Node, here and in the docker job, in step with the node image in the Dockerfile.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      # npm can write the registry it installed from into the lockfile: only the public one is valid.
+      - name: package-lock.json resolves from registry.npmjs.org only
+        run: |
+          if grep -E '"resolved": "' package-lock.json | grep -v '"resolved": "https://registry.npmjs.org/'; then
+            echo "::error file=frontend/package-lock.json::Every \"resolved\" URL must start with https://registry.npmjs.org/"
+            exit 1
+          fi
       - run: npm ci
       - run: npm run api && git diff --exit-code -- src/api/schema.d.ts
       - run: npm run lint
@@ -79,10 +115,15 @@ jobs:
         # Pull requests check amd64. Releases also build and test arm64 on a native runner.
         arch: ${{ fromJSON(github.event_name == 'pull_request' && '["amd64"]' || '["amd64", "arm64"]') }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/${{ matrix.arch }}
@@ -104,7 +145,7 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.local.yml config --quiet
           docker compose up --wait --wait-timeout 120
           curl --fail --silent http://127.0.0.1:7782/health
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -126,3 +167,22 @@ jobs:
         run: docker compose logs --tail 100 app
       - if: always()
         run: if [ -f .env ]; then docker compose down -v; fi
+
+  application:
+    needs: [backend, frontend, docker]
+    # always(): a failed, cancelled or skipped job fails this required check instead of skipping it
+    # (a skipped check counts as passed). Runs cancelled by a newer push therefore end red too.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every CI job to succeed
+        env:
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          DOCKER_RESULT: ${{ needs.docker.result }}
+        run: |
+          test "$BACKEND_RESULT" = success
+          test "$FRONTEND_RESULT" = success
+          test "$DOCKER_RESULT" = success
