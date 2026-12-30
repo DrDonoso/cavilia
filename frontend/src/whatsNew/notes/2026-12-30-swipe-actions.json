@@ -1,0 +1,12 @@
+{
+  "type": "new",
+  "audience": "all",
+  "es": {
+    "title": "Desliza para revisar, archivar o eliminar",
+    "body": "En las listas y la búsqueda, desliza hacia la derecha para revisar, organizar o restaurar y hacia la izquierda para archivar, descartar o eliminar. Un gesto corto muestra el botón. Para activar la acción, sigue deslizando y suelta cuando se indique. El borrado requiere confirmación."
+  },
+  "en": {
+    "title": "Swipe to review, archive or delete",
+    "body": "In lists and search results, swipe right to review, organize or restore, or left to archive, discard or delete. Swipe partway to reveal the button, or keep going and release when prompted. Deletion still requires confirmation."
+  }
+}

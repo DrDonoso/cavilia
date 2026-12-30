@@ -8,6 +8,7 @@ import {
   LoaderCircle,
   Lock,
   Mic,
+  NotebookPen,
   Paperclip,
   Plus,
   RotateCw,
@@ -18,6 +19,7 @@ import {
 import { api, clientId, type Capture } from './api/client'
 import { ActionMenu, useContextMenu } from './ContextMenu'
 import { audioSize, useLocale } from './locale'
+import { SwipeRow } from './SwipeRow'
 import { Alert, ConfirmDelete, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
@@ -305,6 +307,7 @@ export function CaptureRow({
   const date = new Date(source.created_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const content = source.text || source.transcript
   const title = content?.split('\n')[0] || t('Nota de voz', 'Voice note')
+  const organizeLabel = archive ? t('Crear nota', 'Create note') : t('Organizar', 'Organize')
   const labels = {
     audio: t('Borrar audio', 'Delete audio'),
     transcript: t('Borrar transcripción', 'Delete transcript'),
@@ -333,6 +336,10 @@ export function CaptureRow({
   function organize() {
     onOpen?.()
     openNote({ capture: source })
+  }
+  function requestDeletion(part: Deletion) {
+    action.setError(null)
+    confirmDelete(part)
   }
   function update(operation: 'retry' | 'dismiss' | Deletion) {
     void action.run(async () => {
@@ -364,10 +371,7 @@ export function CaptureRow({
           key={part}
           className="quiet small danger"
           disabled={action.pending}
-          onClick={() => {
-            action.setError(null)
-            confirmDelete(part)
-          }}
+          onClick={() => requestDeletion(part)}
         >
           <Trash2 />
           {labels[part]}
@@ -377,7 +381,18 @@ export function CaptureRow({
   )
   return (
     <article className="capture-row">
-      <div className="row">
+      <SwipeRow
+        swipeRight={
+          busy ? undefined : { label: organizeLabel, icon: <NotebookPen />, tone: 'edit', onClick: organize }
+        }
+        swipeLeft={{
+          label: labels.original,
+          icon: <Trash2 />,
+          tone: 'remove',
+          onClick: () => requestDeletion('original'),
+        }}
+        disabled={action.pending || Boolean(menu.anchor) || Boolean(selection)}
+      >
         <button
           {...menu.trigger}
           className="row-title"
@@ -407,16 +422,16 @@ export function CaptureRow({
                 {t('Nota', 'Note')}
               </>
             ) : (
-              t('Organizar', 'Organize')
+              organizeLabel
             )}
           </button>
         )}
-      </div>
+      </SwipeRow>
       <ActionMenu menu={menu} label={t('Acciones del original', 'Original actions')}>
         {!busy && (
           <button onClick={organize}>
             <Plus />
-            {archive ? t('Crear nota', 'Create note') : t('Organizar', 'Organize')}
+            {organizeLabel}
           </button>
         )}
         {controls}

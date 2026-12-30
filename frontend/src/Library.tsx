@@ -33,6 +33,7 @@ import { BacklogLink } from './Backlogs'
 import { CaptureBox, CaptureRow, OriginalContent } from './Capture'
 import { ActionMenu, useContextMenu } from './ContextMenu'
 import { columnName, kindLabels, useLocale } from './locale'
+import { SwipeRow, type RowAction } from './SwipeRow'
 import { Alert, CheckRow, ConfirmDelete, Dialog, useAction } from './ui'
 import { useWorkspace, type EditorTarget } from './workspace'
 
@@ -329,14 +330,39 @@ function useNoteMenu(note: Note, onOpen?: () => void) {
     onOpen?.()
     openNote({ note })
   }
-  const review =
+  const review: RowAction | undefined =
     !note.reviewed && note.backlog_id && !note.archived
-      ? () =>
-          action.run(async () => {
-            await api(`/notes/${note.id}/review`, 'POST')
-            await refresh()
-          })
+      ? {
+          label: t('Marcar como revisada', 'Mark reviewed'),
+          icon: <Check />,
+          tone: 'positive',
+          onClick: () =>
+            action.run(async () => {
+              await api(`/notes/${note.id}/review`, 'POST')
+              await refresh()
+            }),
+        }
       : undefined
+  const filing: RowAction | undefined =
+    backlog && backlog.role !== 'reader'
+      ? {
+          label: note.archived ? t('Restaurar', 'Restore') : t('Archivar', 'Archive'),
+          icon: note.archived ? <ArchiveRestore /> : <Archive />,
+          tone: note.archived ? 'positive' : 'archive',
+          onClick: () => archive(note),
+        }
+      : undefined
+  const removal: RowAction | undefined = proposal
+    ? {
+        label: t('Descartar', 'Discard'),
+        icon: <Trash2 />,
+        tone: 'remove',
+        onClick: () => {
+          action.setError(null)
+          confirm(true)
+        },
+      }
+    : undefined
   const controls = (
     <>
       <ActionMenu menu={menu} label={t('Acciones de la nota', 'Note actions')}>
@@ -344,23 +370,19 @@ function useNoteMenu(note: Note, onOpen?: () => void) {
           <NotebookPen />
           {t('Abrir nota', 'Open note')}
         </button>
-        {review && (
-          <button onClick={review} disabled={action.pending}>
-            <Check />
-            {t('Marcar como revisada', 'Mark reviewed')}
-          </button>
-        )}
-        {backlog && backlog.role !== 'reader' && (
-          <button onClick={() => archive(note)} disabled={action.pending}>
-            {note.archived ? <ArchiveRestore /> : <Archive />}
-            {note.archived ? t('Restaurar', 'Restore') : t('Archivar', 'Archive')}
-          </button>
-        )}
-        {proposal && (
-          <button className="danger" disabled={action.pending} onClick={() => confirm(true)}>
-            <Trash2 />
-            {t('Descartar', 'Discard')}
-          </button>
+        {[review, filing, removal].map(
+          (item) =>
+            item && (
+              <button
+                key={item.label}
+                className={item.tone === 'remove' ? 'danger' : undefined}
+                onClick={item.onClick}
+                disabled={action.pending}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            ),
         )}
       </ActionMenu>
       {proposal && confirming ? (
@@ -383,7 +405,15 @@ function useNoteMenu(note: Note, onOpen?: () => void) {
       )}
     </>
   )
-  return { trigger: menu.trigger, controls, open, review, pending: action.pending }
+  return {
+    trigger: menu.trigger,
+    controls,
+    open,
+    review,
+    filing,
+    removal,
+    disabled: action.pending || Boolean(menu.anchor) || (proposal && confirming),
+  }
 }
 
 function NoteRow({
@@ -401,9 +431,17 @@ function NoteRow({
   const column = space?.columns.find((c) => c.id === note.column_id)
   const Icon = kindIcons[note.kind]
   const menu = useNoteMenu(note, onOpen)
+  const edit: RowAction | undefined =
+    !note.backlog_id && !note.archived
+      ? { label: t('Revisar', 'Review'), icon: <NotebookPen />, tone: 'edit', onClick: menu.open }
+      : undefined
   return (
     <article className="note-row">
-      <div className="row">
+      <SwipeRow
+        swipeRight={note.archived ? menu.filing : menu.review ?? edit}
+        swipeLeft={note.archived ? undefined : menu.removal ?? menu.filing}
+        disabled={menu.disabled}
+      >
         <button className="row-title" {...menu.trigger} onClick={menu.open}>
           <span className={`row-icon ${note.kind}`} title={kindLabels(t)[note.kind]}>
             <Icon />
@@ -443,20 +481,20 @@ function NoteRow({
         {menu.review && (
           <button
             className="icon review"
-            title={t('Marcar como revisada', 'Mark reviewed')}
-            aria-label={t('Marcar como revisada', 'Mark reviewed')}
-            disabled={menu.pending}
-            onClick={menu.review}
+            title={menu.review.label}
+            aria-label={menu.review.label}
+            disabled={menu.disabled}
+            onClick={menu.review.onClick}
           >
-            <Check />
+            {menu.review.icon}
           </button>
         )}
-        {!note.backlog_id && !note.archived && (
-          <button className="quiet small" onClick={menu.open}>
-            {t('Revisar', 'Review')}
+        {edit && (
+          <button className="quiet small" onClick={edit.onClick}>
+            {edit.label}
           </button>
         )}
-      </div>
+      </SwipeRow>
       {menu.controls}
     </article>
   )

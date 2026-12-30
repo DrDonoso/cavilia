@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 test.use({ locale: 'es-ES' })
 
@@ -53,22 +53,22 @@ test('en móvil solo se muestra Buscar en la barra superior', async ({ page }) =
   await expect(nav.getByRole('button', { name: /Buscar/ })).toBeHidden()
 })
 
-async function pointIn(link: Locator) {
-  return link.evaluate((el) => {
+async function pointIn(link: Locator, fromRight = false) {
+  return link.evaluate((el, right) => {
     const rect = el.getBoundingClientRect()
-    return { x: rect.left + 40, y: rect.top + rect.height / 2 }
-  })
+    return { x: right ? rect.right - 12 : rect.left + 40, y: rect.top + rect.height / 2 }
+  }, fromRight)
 }
 
 async function touchOn(link: Locator, browserName: string) {
   const page = link.page()
   const session = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
-  return async (step: 'down' | 'move' | 'up', point: { x: number; y: number }) => {
+  return async (step: 'down' | 'move' | 'up' | 'cancel', point: { x: number; y: number }) => {
     if (session) {
-      const types = { down: 'touchStart', move: 'touchMove', up: 'touchEnd' } as const
+      const types = { down: 'touchStart', move: 'touchMove', up: 'touchEnd', cancel: 'touchCancel' } as const
       await session.send('Input.dispatchTouchEvent', {
         type: types[step],
-        touchPoints: step === 'up' ? [] : [point],
+        touchPoints: step === 'up' || step === 'cancel' ? [] : [point],
       })
     } else {
       await link.dispatchEvent(`pointer${step}`, {
@@ -81,6 +81,189 @@ async function touchOn(link: Locator, browserName: string) {
     }
   }
 }
+
+async function swipe(row: Locator, browserName: string, distance: number) {
+  const title = row.locator('.row-title')
+  await title.scrollIntoViewIfNeeded()
+  const finger = await touchOn(title, browserName)
+  const start = await pointIn(title, distance < 0)
+  const end = { ...start, x: start.x + distance }
+  await finger('down', start)
+  await finger('move', end)
+  await finger('up', end)
+}
+
+async function navigate(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Abrir menú' }).tap()
+  await page.getByRole('link', { name, exact: true }).tap()
+}
+
+test('el gesto del tick solo marca la nota al soltar y no la mueve de columna', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/')
+  const row = page.locator('.note-row').filter({ hasText: 'Un rincón de lectura' })
+  const title = row.locator('.row-title')
+  await expect(row.getByRole('button', { name: 'Marcar como revisada' })).toBeVisible()
+  const count = page.locator('.list-bar .count')
+  const before = Number(await count.textContent())
+  let reviews = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/review')) reviews++
+  })
+  const finger = await touchOn(title, browserName)
+  const start = await pointIn(title)
+  const threshold = await row.evaluate((el) => el.getBoundingClientRect().width * 0.6)
+  const full = { ...start, x: start.x + Math.ceil(threshold) + 1 }
+  const short = { ...start, x: start.x + Math.floor(threshold) - 1 }
+  const button = row.locator('.swipe-action')
+  await finger('down', start)
+  await finger('move', full)
+  await expect(button).toHaveText('Suelta para marcar como revisada')
+  await expect.poll(async () => (await pointIn(title)).x - start.x).toBeGreaterThanOrEqual(threshold)
+  await finger('move', short)
+  await expect(button).toHaveText('Marcar como revisada')
+  await finger('up', short)
+  await title.dispatchEvent('click', { detail: 1 })
+  await expect(button).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(reviews).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(button).toHaveCount(0)
+
+  await swipe(row, browserName, Math.ceil(threshold) + 1)
+  await expect(row).toHaveCount(0)
+  await expect(count).toHaveText(String(before - 1))
+  expect(reviews).toBe(1)
+  await navigate(page, 'Todas las notas')
+  await expect(row).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Marcar como revisada' })).toHaveCount(0)
+  await navigate(page, 'Casa')
+  await expect(row).toContainText('Pendiente')
+})
+
+test('archivar con el botón y restaurar con 240 px en una tableta', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('/b/2')
+  const row = page.locator('.note-row').filter({ hasText: 'Mapa ilustrado del barrio' })
+  await swipe(row, browserName, 250)
+  await expect(row.locator('.swipe-action')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await swipe(row, browserName, -239)
+  await row.getByRole('button', { name: 'Archivar' }).tap()
+  await expect(row).toHaveCount(0)
+  await navigate(page, 'Archivo')
+  await expect(row).toBeVisible()
+  await swipe(row, browserName, 240)
+  await expect(row).toHaveCount(0)
+  await navigate(page, 'Todas las notas')
+  await expect(row).toBeVisible()
+})
+
+test('deslizar una propuesta no comparte sin permiso y descartarla conserva el original', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/')
+  const title = 'Probar tintas naturales'
+  const row = page.locator('.note-row').filter({ hasText: title })
+  await swipe(row, browserName, 240)
+  await expect(page.getByRole('button', { name: 'Compartir nota' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Cancelar' }).tap()
+  await swipe(row, browserName, -240)
+  const dialog = page.getByRole('dialog', { name: 'Descartar propuesta' })
+  await dialog.getByRole('button', { name: 'Cancelar' }).tap()
+  await expect(row).toBeVisible()
+  await swipe(row, browserName, -90)
+  await row.getByRole('button', { name: 'Descartar' }).tap()
+  await dialog.getByRole('button', { name: 'Descartar propuesta' }).tap()
+  await expect(row).toHaveCount(0)
+  await navigate(page, 'Originales')
+  await expect(page.locator('.capture-row').filter({ hasText: title })).toBeVisible()
+})
+
+test('crear desde un original y confirmar su borrado en búsqueda conserva la nota y la consulta', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/originals')
+  await swipe(page.locator('.capture-row').first(), browserName, 240)
+  await expect(page.getByRole('dialog', { name: 'Nueva nota' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).tap()
+  await page.getByRole('banner').getByRole('button', { name: 'Buscar' }).tap()
+  const search = page.getByRole('searchbox')
+  await search.fill('rincón de lectura')
+  const original = page.locator('.search-results .capture-row')
+  await swipe(original, browserName, -240)
+  const dialog = page.getByRole('dialog', { name: 'Eliminar original' })
+  await dialog.getByRole('button', { name: 'Cancelar' }).tap()
+  await expect(original.locator('.row-title')).toHaveAttribute('aria-expanded', 'false')
+  await swipe(original, browserName, -240)
+  await dialog.getByRole('button', { name: 'Eliminar original' }).tap()
+  await expect(original).toHaveCount(0)
+  await expect(search).toHaveValue('rincón de lectura')
+  await expect(page.locator('.search-results .note-row')).toHaveCount(1)
+})
+
+test('una captura en proceso solo permite pedir confirmación para eliminarla', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/')
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'voz.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.from('audio'),
+  })
+  await page.getByRole('button', { name: 'Enviar captura' }).tap()
+  const row = page.locator('.capture-row')
+  await swipe(row, browserName, 230)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(row.locator('.row-title')).toHaveAttribute('aria-expanded', 'false')
+  await swipe(row, browserName, -230)
+  const dialog = page.getByRole('dialog', { name: 'Eliminar original' })
+  await expect(dialog).toContainText('Se descartarán los resultados pendientes')
+  await dialog.getByRole('button', { name: 'Cancelar' }).tap()
+  await expect(row.getByRole('status')).toBeVisible()
+})
+
+test('cancelar, cambiar de fila o desplazar la lista no activa acciones', async ({ page, browserName }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 360, height: 490 })
+  await page.goto('/notes')
+  const rows = page.locator('.note-row')
+  const title = rows.first().locator('.row-title')
+  await expect(title).toBeVisible()
+  const finger = await touchOn(title, browserName)
+  const start = await pointIn(title)
+  const end = { ...start, x: start.x + 230 }
+  await finger('down', start)
+  await finger('move', end)
+  const button = page.locator('.swipe-action')
+  await expect(button).toHaveText('Suelta para marcar como revisada')
+  await expect(button.locator('svg')).toHaveCSS('transform', 'none')
+  await finger('cancel', end)
+  await expect(button).toHaveCount(0)
+  await finger('down', start)
+  await finger('move', end)
+  await finger('move', start)
+  await finger('up', start)
+  await expect(button).toHaveCount(0)
+  await swipe(rows.first(), browserName, 90)
+  await expect(button).toHaveText('Marcar como revisada')
+  await swipe(rows.nth(1), browserName, -90)
+  await expect(button).toHaveText('Descartar')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const up = { ...start, y: start.y - 90 }
+  await finger('down', start)
+  await finger('move', up)
+  await finger('up', up)
+  if (browserName === 'chromium') await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
+  await expect(button).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(rows.first().getByRole('button', { name: 'Marcar como revisada' })).toBeVisible()
+})
 
 test('arrastrar un backlog lo mueve y soltar sin mover abre la edición', async ({ page, browserName }) => {
   await page.goto('/')

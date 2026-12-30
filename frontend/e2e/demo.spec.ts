@@ -91,6 +91,19 @@ test('search keeps its query and notes when deleting a text original', async ({ 
   await expect(page.getByText(/A reading nook/)).toHaveCount(0)
 })
 
+test('dragging with a mouse does not reveal or trigger touch actions', async ({ page }) => {
+  await page.goto('/')
+  const row = page.locator('.note-row').first()
+  await expect(row.getByRole('button', { name: 'Mark reviewed' })).toBeVisible()
+  const { x, y } = await row.evaluate((el) => el.getBoundingClientRect())
+  await page.mouse.move(x + 50, y + 30)
+  await page.mouse.down()
+  await page.mouse.move(x + 340, y + 30, { steps: 5 })
+  await expect(row.locator('.swipe-action')).toHaveCount(0)
+  await page.mouse.up()
+  await expect(row).toContainText('A reading nook by the window')
+})
+
 test('note actions follow review and archive state across lists and board cards', async ({ page }) => {
   await page.goto('/')
   const title = page.getByText('A reading nook by the window')

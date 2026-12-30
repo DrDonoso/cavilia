@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 
 type Anchor = { x: number; y: number } | 'sheet'
 export const holdDelay = 500
+export const holdTolerance = 10
 
 export function useContextMenu(enabled = true) {
   const [anchor, setAnchor] = useState<Anchor | null>(null)
@@ -63,7 +64,8 @@ export function useContextMenu(enabled = true) {
         },
         onPointerMove(event) {
           const start = press.current
-          if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) start.cancel()
+          if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > holdTolerance)
+            start.cancel()
         },
         onPointerUp: () => press.current?.cancel(),
         onPointerCancel: () => press.current?.cancel(),
