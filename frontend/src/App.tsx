@@ -24,6 +24,7 @@ import { WorkspaceContext, type EditorTarget, useWorkspace } from './workspace'
 import { CaptureBox, Originals } from './Capture'
 import { Library, NoteEditor, SearchDialog } from './Library'
 import { BacklogDialog, BacklogList } from './Backlogs'
+import { Onboarding } from './Onboarding'
 import { Administration, Settings } from './Settings'
 import { WhatsNew } from './whatsNew/WhatsNew'
 
@@ -164,12 +165,16 @@ function Shell({
   onCapture: () => void
   offline: boolean
 }) {
-  const { user, backlogs, notes, captures, openBacklog } = useWorkspace()
+  const { user, status, backlogs, notes, captures, openBacklog } = useWorkspace()
   const { t } = useLocale()
   const location = useLocation()
   const navigate = useNavigate()
   const client = useQueryClient()
   const action = useAction()
+  const content = useRef<HTMLElement>(null)
+  const [guide, showGuide] = useState(false)
+  const requestedGuide = useRef(false)
+  const startGuide = useAction()
   const [mobileNav, toggleNav] = useState(false)
   const [collapsed, collapse] = useState(false)
   const match = useMatch('/b/:backlogId')
@@ -193,8 +198,29 @@ function Shell({
   }, [title])
   useEffect(() => {
     toggleNav(false)
+    if (location.pathname !== '/') showGuide(false)
   }, [location.pathname])
   const authError = new URLSearchParams(location.search).get('auth_error')
+  const inbox = location.pathname === '/'
+  const loadError = authError || (offline ? 'offline' : null)
+  useEffect(() => {
+    if (!inbox || loadError || !status.onboarding_pending || requestedGuide.current) return
+    requestedGuide.current = true
+    void startGuide.run(async () => {
+      const first = await api<boolean>('/onboarding/start', 'POST')
+      client.setQueryData<Status>(sessionQuery.queryKey, (s) =>
+        s?.user?.id === user.id ? { ...s, onboarding_pending: false } : s,
+      )
+      // Don't interrupt someone who already started interacting while the request was in flight.
+      if (first && !guide && document.activeElement === document.body) showGuide(true)
+    })
+  })
+  function replayGuide() {
+    if (startGuide.error) requestedGuide.current = false
+    startGuide.setError(null)
+    showGuide(true)
+    navigate('/')
+  }
 
   return (
     <div className={`shell ${mobileNav ? 'nav-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
@@ -297,7 +323,7 @@ function Shell({
               <LogOut />
             </button>
           </div>
-          <WhatsNew />
+          <WhatsNew defer={inbox && (guide || startGuide.pending)} />
         </div>
       </aside>
       <div className="page">
@@ -330,14 +356,14 @@ function Shell({
             {t('Capturar', 'Capture')}
           </button>
         </header>
-        <main className="content">
-          <Alert error={authError || (offline ? 'offline' : null)} />
+        <main className="content" ref={content}>
+          <Alert error={loadError || (inbox && startGuide.error ? 'guide_unavailable' : null)} />
           <Routes>
             <Route path="/" element={<Library mode="inbox" />} />
             <Route path="/notes" element={<Library mode="all" />} />
             <Route path="/archive" element={<Library mode="archive" />} />
             <Route path="/originals" element={<Originals />} />
-            <Route path="/settings" element={<Settings />} />
+            <Route path="/settings" element={<Settings onReplay={replayGuide} />} />
             {user.is_admin && <Route path="/admin" element={<Administration />} />}
             <Route
               path="/b/:backlogId"
@@ -351,6 +377,7 @@ function Shell({
             />
             <Route path="*" element={<Navigate replace to="/" />} />
           </Routes>
+          {inbox && guide && <Onboarding inbox={content} onClose={() => showGuide(false)} />}
         </main>
       </div>
     </div>

@@ -91,6 +91,10 @@ export function errorText(t: Translate, code: string) {
     smtp_unavailable: t('SMTP no está configurado.', 'SMTP is not configured.'),
     google_failed: t('No se pudo verificar tu cuenta de Google.', 'We could not verify your Google account.'),
     google_unavailable: t('No se puede conectar con Google.', 'Cannot reach Google.'),
+    guide_unavailable: t(
+      'No se pudo iniciar la guía. Puedes abrirla desde Ajustes → Repetir guía.',
+      'Couldn’t start the guide. You can open it from Settings → Replay guide.',
+    ),
     google_unlinked: t(
       'Usa una invitación o vincula Google desde tu cuenta local.',
       'Use an invitation or link Google from your local account.',

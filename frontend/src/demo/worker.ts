@@ -10,6 +10,7 @@ const { user, people, backlogs, notes, captures, columns } = sample(browserLocal
 const status: Status = {
   initialized: true,
   user,
+  onboarding_pending: false,
   google: 'disabled',
   smtp: 'ready',
   transcription: 'ready',
@@ -365,6 +366,11 @@ export const worker = setupWorker(
         user.locale = ((await request.json()) as Models['Profile']).locale
         return HttpResponse.json(user)
       }
+    }
+    if (area === 'onboarding' && key === 'start' && method === 'POST') {
+      const pending = status.onboarding_pending
+      status.onboarding_pending = false
+      return HttpResponse.json(pending)
     }
     if (area === 'version') return HttpResponse.json({ state: 'current', latest: status.version })
     if (area === 'whats-new') return HttpResponse.json(seen)

@@ -6,7 +6,7 @@ import { useLocale } from '../locale'
 import { Alert, Dialog, Loading, useAction } from '../ui'
 import { monthLabel, newsFor } from './notes'
 
-export function WhatsNew() {
+export function WhatsNew({ defer }: { defer: boolean }) {
   const { t, locale } = useLocale()
   const { user, status } = useWorkspace()
   const [history, showHistory] = useState(false)
@@ -70,7 +70,7 @@ export function WhatsNew() {
         <span className="version-dot" data-state={state} aria-hidden="true" />
         <span className="clip">{version}</span>
       </button>
-      {(history || unseen.length > 0) && (
+      {(history || (!defer && unseen.length > 0)) && (
         <Dialog title={t('Novedades', 'What’s new')} onClose={close}>
           <small>{version} · {description}</small>
           {query.isPending && <Loading />}

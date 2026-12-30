@@ -35,6 +35,7 @@ Capture it once instead of deciding where each thought belongs while you're out.
 
 ## Features
 
+- **Try it in three clicks.** New accounts get a guided practice run in the inbox. Send an example idea, organize it and try saving it to a sample backlog. Nothing is saved or shared, and the guide doesn't use AI or your microphone. Skip it at any step or choose **Settings → Replay guide** to start again.
 - **Capture now, review later.** Type, record in the foreground or upload audio. Check the recording size against the upload limit and listen before sending. The server saves the original first. Inbox and Originals show its size and label each active stage: queued (gray), transcribing (blue) or processing ideas (violet).
 - **Organize without committing.** Filter by type or tag, search across permitted notes and originals, and archive or restore notes. Reviewing an idea doesn't change its board status.
 - **Put your backlogs in order.** Press and hold a backlog in the sidebar, then drag it up or down with your mouse or finger. Your order follows your account across devices, including backlogs shared with you. It doesn't change anyone else's list. New backlogs appear at the end.
@@ -204,7 +205,7 @@ docker compose up -d
 
 The version at the bottom of the sidebar has a **green** dot when up to date, **orange** when a newer release is available, and **gray** while checking or when a comparison isn't possible. For tagged builds, the server checks the latest public GitHub Release without sending user or workspace data. It caches the result for an hour and retries failed checks after five minutes. Local builds and the static demo don't contact GitHub.
 
-Select the version to open **What’s new** and browse changes by month. New accounts start without a pop-up. Returning users see only unread entries, even when skipping releases. **Settings → About** also shows the installed version.
+Select the version to open **What’s new** and browse changes by month. New accounts start with earlier release notes marked as read. Returning users see only unread entries, even when skipping releases. **Settings → About** also shows the installed version.
 
 Back up `.env` securely, the `pgdata` database and the `audio` volume together. For example, using a POSIX shell in the Compose directory:
 

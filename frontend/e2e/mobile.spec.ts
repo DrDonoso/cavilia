@@ -2,6 +2,25 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 test.use({ locale: 'es-ES' })
 
+test('la guía permite practicar las tres acciones sin taparlas ni guardar el ejemplo', async ({ page }) => {
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'Repetir guía' }).tap()
+  const guide = page.getByRole('dialog', { name: 'Guía de inicio' })
+  for (const [i, name] of ['Enviar captura', 'Organizar', 'Guardar'].entries()) {
+    if (i === 1) await page.setViewportSize({ width: 320, height: 568 })
+    const action = guide.getByRole('button', { name })
+    await expect(action).toHaveAccessibleDescription(new RegExp(`Práctica · ${i + 1} de 3`))
+    await expect(guide.getByText(`Práctica · ${i + 1} de 3`)).toBeInViewport({ ratio: 1 })
+    await expect(guide.getByRole('button', { name: 'Saltar' })).toBeInViewport({ ratio: 1 })
+    await expect(action).toBeInViewport({ ratio: 1 })
+    await action.tap()
+  }
+  await expect(guide).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText('El ejemplo no se ha guardado')
+  await expect(page.getByText('Comprar pilas para el mando')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Escribir una idea' })).toHaveValue('')
+})
+
 test('las cuotas se editan en móvil con coma decimal y minutos independientes', async ({ page }) => {
   await page.goto('/admin')
   const account = page.getByRole('article', { name: '@alex' })

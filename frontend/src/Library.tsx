@@ -217,7 +217,7 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
       <div className="page-title">
         <div className="title-line">
           {backlog && <span className={`space-dot ${backlog.color}`} />}
-          <h1>{titles[mode]}</h1>
+          <h1 tabIndex={inbox ? -1 : undefined}>{titles[mode]}</h1>
         </div>
         {backlog?.role === 'owner' && (
           <div className="actions">

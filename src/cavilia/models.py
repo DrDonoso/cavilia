@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     false,
+    true,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -60,6 +61,7 @@ class User(Base):
     google_subject: Mapped[str | None] = mapped_column(unique=True)
     is_admin: Mapped[bool] = mapped_column(default=False)
     locale: Mapped[Locale] = mapped_column(String)
+    onboarding_pending: Mapped[bool] = mapped_column(server_default=true())
     seen_news: Mapped[list[str] | None] = mapped_column(JSON)
     backlog_order: Mapped[list[int] | None] = mapped_column(JSON)
     classification_limit_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10))

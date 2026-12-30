@@ -1,5 +1,32 @@
 import { expect, test } from '@playwright/test'
 
+test('replaying the guide leaves the inbox alone and Escape exits at any step', async ({ page }) => {
+  await page.goto('/')
+  const notes = page.locator('.note-row strong')
+  await expect(notes.first()).toBeVisible()
+  const before = await notes.allTextContents()
+  const guide = page.getByRole('dialog', { name: 'Getting started' })
+  await expect(guide).toHaveCount(0)
+  const writes: string[] = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith('/api/') && request.method() !== 'GET') writes.push(path)
+  })
+  for (const action of ['Send capture', 'Organize', 'Save']) {
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Replay guide' }).click()
+    await expect(guide.getByLabel('Example idea')).toHaveValue('Buy batteries for the remote')
+    if (action !== 'Send capture') await guide.getByRole('button', { name: 'Send capture' }).click()
+    if (action === 'Save') await guide.getByRole('button', { name: 'Organize' }).click()
+    await expect(guide.getByRole('button', { name: action })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeFocused()
+    await expect(notes).toHaveText(before)
+    await expect(page.getByRole('textbox', { name: 'Write an idea' })).toHaveValue('')
+  }
+  expect(writes).toEqual([])
+})
+
 test('AI quotas preserve partial spend and block only the next classification', async ({ page }) => {
   await page.goto('/admin')
   const sam = page.getByRole('article', { name: '@sam' })
