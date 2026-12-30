@@ -1098,6 +1098,54 @@ audio {
 .filters input[type='search'] {
   flex: 1;
 }
+.swipe-row {
+  position: relative;
+  overflow: clip;
+}
+.swipe-row.enabled {
+  touch-action: pan-y pinch-zoom;
+}
+.swipe-row :focus-visible {
+  outline-offset: -3px;
+}
+.swipe-action {
+  position: absolute;
+  inset-block: 0 1px;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 6px;
+  background: var(--accent);
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+.swipe-action.positive {
+  background: #227452;
+}
+.swipe-action.archive {
+  background: #925900;
+}
+.swipe-action.remove {
+  background: var(--danger);
+}
+.swipe-action:focus-visible {
+  outline-color: white;
+}
+.swipe-action svg {
+  width: 20px;
+  height: 20px;
+  transition: transform 0.14s ease-out;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .swipe-row[data-stage='armed'] .swipe-action svg {
+    transform: scale(1.2);
+  }
+  .swipe-row:not([data-stage='drag'], [data-stage='armed']) .row {
+    transition: transform 0.18s ease-out;
+  }
+}
 .row,
 .row-title,
 .metadata,
@@ -1109,6 +1157,7 @@ audio {
   min-height: 75px;
   gap: 12px;
   border-bottom: 1px solid var(--line);
+  background: white;
 }
 .row:hover {
   background: #faf9fc;
