@@ -1,0 +1,7 @@
+# CodeQL configuration, used by .github/workflows/codeql.yml. Only generated files are excluded:
+# every first-party file stays analyzed, including the service worker (frontend/public/sw.js).
+name: Cavilia CodeQL config
+
+paths-ignore:
+  # TypeScript types generated from docs/openapi.json by `npm run api` (declarations only).
+  - frontend/src/api/schema.d.ts

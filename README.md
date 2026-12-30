@@ -7,6 +7,9 @@
 [![CI](https://github.com/DrDonoso/cavilia/actions/workflows/ci.yml/badge.svg)](https://github.com/DrDonoso/cavilia/actions/workflows/ci.yml)
 [![Publish](https://github.com/DrDonoso/cavilia/actions/workflows/docker-deploy.yml/badge.svg)](https://github.com/DrDonoso/cavilia/actions/workflows/docker-deploy.yml)
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-drdonoso%2Fcavilia-2496ed?logo=docker&logoColor=white)](https://hub.docker.com/r/drdonoso/cavilia)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**[Try the live demo →](https://demo.cavilia.drdonoso.com)** It runs entirely in your browser with sample content.
 
 [Install](#install-with-docker-compose) · [Screenshots](#screenshots) · [Static demo](#static-demo) · [Releases](https://github.com/DrDonoso/cavilia/releases)
 </div>
@@ -25,7 +28,8 @@
 - [Install on a phone](#install-on-a-phone)
 - [Updates and backups](#updates-and-backups)
 - [Static demo](#static-demo)
-- [Development](#development) and [privacy](#privacy-and-security)
+- [Development](#development) and [contributing](#contributing)
+- [Privacy and security](#privacy-and-security) and [license](#license)
 
 ## Why Cavilia?
 
@@ -80,7 +84,7 @@ One application image serves the UI and API. PostgreSQL is internal to the Compo
 
 ## Install with Docker Compose
 
-You need Docker with Compose v2 or newer. The default configuration uses the published `drdonoso/cavilia:latest` image for amd64 or arm64. If no image has been published yet, use [the source build](#build-from-source).
+You need Docker with Compose v2 or newer. The default configuration uses the published `drdonoso/cavilia:latest` image for amd64 or arm64. You can also [build it from source](#build-from-source).
 
 ### 1. Get the configuration
 
@@ -92,7 +96,7 @@ curl -fsSLO https://raw.githubusercontent.com/DrDonoso/cavilia/main/docker-compo
 curl -fsSL https://raw.githubusercontent.com/DrDonoso/cavilia/main/.env.example -o .env
 ```
 
-If the repository is private, copy both files from an authenticated checkout instead. For Dockge, use `compose.yaml` and `.env` in the same stack directory. No additional Compose file is required for the optional transcription service.
+For Dockge, use `compose.yaml` and `.env` in the same stack directory. No additional Compose file is required for the optional transcription service.
 
 ### 2. Set two secrets
 
@@ -228,7 +232,7 @@ docker compose up -d
 
 ## Static demo
 
-The demo uses the same React UI with MSW and in-memory fixtures. It opens a fictional account, simulates classification, transcription and invitations, and resets on reload. It needs **no backend, database or credentials**. Use sample content, not real personal information.
+The [live demo](https://demo.cavilia.drdonoso.com) uses the same React UI with MSW and in-memory fixtures. It opens a fictional account, simulates classification, transcription and invitations, and resets on reload. It needs **no backend, database or credentials**. Use sample content, not real personal information.
 
 ```sh
 cd frontend
@@ -239,14 +243,24 @@ npm run preview:demo
 
 Open [http://127.0.0.1:4187](http://127.0.0.1:4187). Enter several ideas separated by semicolons or newlines. Use a backlog name to try a suggested destination.
 
-For Cloudflare Workers static assets, connect the repository with root `frontend`, build `npm run build:demo` and deploy `npx wrangler@4 deploy`. [`wrangler.jsonc`](frontend/wrangler.jsonc) serves `dist-demo` with SPA fallback. Use a separate origin from the real app. This deployment is independent of the Docker release workflow.
+For Cloudflare Workers static assets, connect the repository with root `frontend`, build `npm run build:demo` and deploy `npx wrangler@4 deploy`. [`wrangler.jsonc`](frontend/wrangler.jsonc) serves `dist-demo` with SPA fallback and turns off the `workers.dev` and preview addresses, so add a custom domain to the Worker. Use a separate origin from the real app. This deployment is independent of the Docker release workflow.
 
 ## Development
 
 See [the development guide](docs/development.md) for setup, API generation, screenshots, tests and the release process. The [OpenAPI contract](docs/openapi.json) and the generated TypeScript types are checked together in CI.
+
+## Contributing
+
+Bug reports, fixes, translations and ideas are welcome. Read the [contributing guide](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md), and open an issue first for larger changes.
 
 ## Privacy and security
 
 Originals are private to their author in the app. Anyone with host, database or backup access can still access stored data. Protect the machine, the volumes and your backups. Never commit `.env`, production data or recordings.
 
 If configured, the transcription endpoint receives the recording. The classifier receives text or a transcript, plus names and descriptions of backlogs you own and reusable tags from your private (never-shared) backlogs. Choose providers you trust. SMTP receives invitation email addresses and links; Google is contacted only during the Google flow. The static demo does not use these services.
+
+Report vulnerabilities privately, as described in the [security policy](SECURITY.md), which also explains how to harden a deployment.
+
+## License
+
+[MIT](LICENSE) © 2026 DrDonoso.
