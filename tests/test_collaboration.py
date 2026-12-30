@@ -82,6 +82,60 @@ async def test_member_can_leave_shared_backlog_without_removing_others(
     assert (await member.get("/api/backlogs")).json()[0]["shared"] is True
 
 
+async def backlog_ids(client: AsyncClient) -> list[int]:
+    response = await client.get("/api/backlogs")
+    assert response.status_code == 200
+    return [b["id"] for b in response.json()]
+
+
+async def test_backlog_order_follows_the_account_not_the_backlogs(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    path = "/api/backlogs"
+    shared = []
+    for role in ("reader", "editor"):
+        bid = (await admin.post(path, json={"title": role})).json()["id"]
+        grant = {"username": "guest", "role": role, "confirm_share": True}
+        assert (await admin.put(f"{path}/{bid}/members", json=grant)).status_code == 200
+        shared.append(bid)
+    own = (await member.post(path, json={"title": "Personal"})).json()["id"]
+    assert await backlog_ids(member) == [*shared, own]
+    order = [shared[1], own, shared[0]]
+    assert (await member.put(path + "/order", json={"ids": order})).status_code == 204
+    assert await backlog_ids(admin) == shared
+    assert (await member.put(f"{path}/{shared[0]}", json={"title": "Edit"})).status_code == 404
+
+    async with browser() as other_device:
+        await other_device.post("/api/auth/login", json=credentials("guest"))
+        assert await backlog_ids(other_device) == order
+        new = (await member.post(path, json={"title": "New"})).json()["id"]
+        assert await backlog_ids(other_device) == [*order, new]
+        guest = (await member.get("/api/auth/status")).json()["user"]["id"]
+        assert (await admin.delete(f"{path}/{shared[1]}/members/{guest}")).status_code == 204
+        assert await backlog_ids(other_device) == [own, shared[0], new]
+        stale = await other_device.put(path + "/order", json={"ids": [*order, new]})
+        assert stale.status_code == 409
+        assert stale.json() == {"detail": "backlogs_changed"}
+
+
+async def test_invalid_backlog_order_leaves_the_saved_order_intact(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    path = "/api/backlogs"
+    private = (await member.post(path, json={"title": "Private"})).json()["id"]
+    first = (await admin.post(path, json={"title": "First"})).json()["id"]
+    last = (await admin.post(path, json={"title": "Last"})).json()["id"]
+    assert (await admin.put(path + "/order", json={"ids": [last, first]})).status_code == 204
+    for ids, status in [
+        ([first, last, last], 422),
+        ([str(first), last], 422),
+        ([first], 409),
+        ([first, private], 409),
+    ]:
+        assert (await admin.put(path + "/order", json={"ids": ids})).status_code == status
+        assert await backlog_ids(admin) == [last, first]
+
+
 async def test_optional_smtp_and_single_use_invitation(
     admin: AsyncClient, member: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

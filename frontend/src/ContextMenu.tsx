@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type
 import { createPortal } from 'react-dom'
 
 type Anchor = { x: number; y: number } | 'sheet'
+export const holdDelay = 500
 
 export function useContextMenu(enabled = true) {
   const [anchor, setAnchor] = useState<Anchor | null>(null)
@@ -12,6 +13,11 @@ export function useContextMenu(enabled = true) {
   function openBelow(element: HTMLElement) {
     const bounds = element.getBoundingClientRect()
     setAnchor(matchMedia('(pointer: coarse)').matches ? 'sheet' : { x: bounds.left, y: bounds.bottom + 4 })
+  }
+
+  function openSheet(element: HTMLElement) {
+    element.focus({ preventScroll: true })
+    setAnchor('sheet')
   }
 
   const trigger: HTMLAttributes<HTMLElement> = enabled
@@ -43,9 +49,8 @@ export function useContextMenu(enabled = true) {
           const timer = window.setTimeout(() => {
             cancel()
             held.current = true
-            target.focus({ preventScroll: true })
-            setAnchor('sheet')
-          }, 500)
+            openSheet(target)
+          }, holdDelay)
           function cancel() {
             clearTimeout(timer)
             window.removeEventListener('pointerdown', cancel, true)
@@ -71,7 +76,7 @@ export function useContextMenu(enabled = true) {
       }
     : {}
 
-  return { trigger, anchor: enabled ? anchor : null, openBelow, close: () => setAnchor(null) }
+  return { trigger, anchor: enabled ? anchor : null, openBelow, openSheet, close: () => setAnchor(null) }
 }
 
 type PanelProps = {

@@ -147,6 +147,18 @@ function deleteContent(source: Capture, part?: string) {
   return ok()
 }
 
+async function orderBacklogs(request: Request) {
+  const { ids }: Models['BacklogOrder'] = await request.json()
+  if (!Array.isArray(ids) || ids.some((id) => !Number.isInteger(id) || id <= 0))
+    return fail('invalid_input', 422)
+  const positions = new Map(ids.map((id, index) => [id, index]))
+  if (positions.size !== ids.length) return fail('invalid_input', 422)
+  if (ids.length !== backlogs.length || backlogs.some((b) => !positions.has(b.id)))
+    return fail('backlogs_changed', 409)
+  backlogs.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!)
+  return ok()
+}
+
 async function backlogApi(request: Request, id: number, sub: string, target: string) {
   const space = backlogs.find((b) => b.id === id)
   if (request.method === 'GET' && !id) return HttpResponse.json(backlogs)
@@ -245,6 +257,7 @@ export const worker = setupWorker(
   http.all('/api/*', async ({ request }) => {
     const [area, key, sub, target] = new URL(request.url).pathname.slice(5).split('/')
     const method = request.method
+    if (area === 'backlogs' && key === 'order' && method === 'PUT') return orderBacklogs(request)
     const id = Number(key)
     if (area === 'auth') {
       if (key === 'status') return HttpResponse.json(status)

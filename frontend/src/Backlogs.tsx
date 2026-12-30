@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Check, Ellipsis, Plus, UsersRound, X } from 'lucide-react'
 import { api, clientId, type Backlog, type Column, type Models } from './api/client'
+import { useBacklogDrag, type BacklogPress } from './backlogDrag'
 import { ContextPanel, useContextMenu } from './ContextMenu'
 import { columnName, useLocale } from './locale'
 import { Alert, CheckRow, Dialog, Loading, useAction } from './ui'
@@ -11,15 +12,81 @@ import { useWorkspace } from './workspace'
 type Tab = 'details' | 'columns' | 'members'
 const colors = ['iris', 'fern', 'ochre', 'rose', 'blue', 'stone'] as const
 
-export function BacklogLink({ backlog, onOpen }: { backlog: Backlog; onOpen?: () => void }) {
+function moved<T>(items: T[], from: number, to: number) {
+  const copy = [...items]
+  const [item] = copy.splice(from, 1)
+  copy.splice(to, 0, item)
+  return copy
+}
+
+export function BacklogList() {
+  const { backlogs, refresh } = useWorkspace()
+  const action = useAction()
+  const { placement, listProps, press } = useBacklogDrag(backlogs, (from, to) =>
+    action.run(async () => {
+      const ids = moved(backlogs, from, to).map((b) => b.id)
+      try {
+        await api('/backlogs/order', 'PUT', { ids } satisfies Models['BacklogOrder'])
+      } finally {
+        await refresh()
+      }
+    }),
+  )
+  const from = backlogs.findIndex((b) => b.id === placement?.id)
+  const items = placement && from >= 0 ? moved(backlogs, from, placement.index) : backlogs
+  return (
+    <>
+      <div {...listProps} aria-busy={action.pending}>
+        {items.map((b, index) => (
+          <BacklogLink
+            key={b.id}
+            backlog={b}
+            onPress={press(index)}
+            offset={b.id === placement?.id ? placement.offset : undefined}
+          />
+        ))}
+      </div>
+      <Alert error={action.error} />
+    </>
+  )
+}
+
+export function BacklogLink({
+  backlog,
+  onOpen,
+  onPress,
+  offset,
+}: {
+  backlog: Backlog
+  onOpen?: () => void
+  onPress?: BacklogPress
+  offset?: number
+}) {
   const { t } = useLocale()
   const owner = backlog.role === 'owner'
   const label = t(`Editar ${backlog.title}`, `Edit ${backlog.title}`)
   const menu = useContextMenu(owner)
 
   return (
-    <div className="backlog-row">
-      <NavLink className="nav-link" to={`/b/${backlog.id}`} onClick={onOpen} {...menu.trigger}>
+    <div className={`backlog-row${offset === undefined ? '' : ' moving'}`}>
+      <NavLink
+        className="nav-link"
+        to={`/b/${backlog.id}`}
+        onClick={onOpen}
+        {...menu.trigger}
+        draggable={onPress ? false : undefined}
+        style={offset === undefined ? undefined : { transform: `translateY(${offset}px)` }}
+        onPointerDown={
+          onPress
+            ? (event) => {
+                const link = event.currentTarget
+                onPress(event, () => {
+                  if (owner) menu.openSheet(link)
+                })
+              }
+            : menu.trigger.onPointerDown
+        }
+      >
         <span className={`space-dot ${backlog.color}`} />
         <span className="clip">{backlog.title}</span>
         {backlog.shared && <UsersRound className="right" size={15} aria-label={t('Compartido', 'Shared')} />}
@@ -199,12 +266,6 @@ function Columns({ backlog, close }: { backlog: Backlog; close: () => void }) {
   const affected = notes.filter(
     (n) => n.backlog_id === backlog.id && !columns.some((c) => c.id === n.column_id),
   )
-  function move(i: number, offset: number) {
-    const copy = [...columns]
-    const [item] = copy.splice(i, 1)
-    copy.splice(i + offset, 0, item)
-    setColumns(copy)
-  }
   function remove(item: Column) {
     if (destination === item.id) setDestination('')
     setColumns(columns.filter((c) => c.id !== item.id))
@@ -238,7 +299,7 @@ function Columns({ backlog, close }: { backlog: Backlog; close: () => void }) {
             type="button"
             disabled={!i}
             aria-label={t('Subir', 'Move up')}
-            onClick={() => move(i, -1)}
+            onClick={() => setColumns(moved(columns, i, i - 1))}
           >
             <ArrowUp />
           </button>
@@ -247,7 +308,7 @@ function Columns({ backlog, close }: { backlog: Backlog; close: () => void }) {
             type="button"
             disabled={i === columns.length - 1}
             aria-label={t('Bajar', 'Move down')}
-            onClick={() => move(i, 1)}
+            onClick={() => setColumns(moved(columns, i, i + 1))}
           >
             <ArrowDown />
           </button>

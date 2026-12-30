@@ -20,6 +20,10 @@ class BacklogInput(BaseModel):
     color: Color = "iris"
 
 
+class BacklogOrder(BaseModel):
+    ids: list[Annotated[int, Field(strict=True, gt=0)]]
+
+
 class BacklogView(BaseModel):
     id: int
     title: str
@@ -111,7 +115,9 @@ async def list_backlogs(db: DB, user: Current) -> list[BacklogView]:
         .where(or_(Backlog.owner_id == user.id, Member.role.is_not(None)))
         .order_by(Backlog.id)
     )
-    return [view(b, role or "owner") for b, role in rows]
+    visible = {b.id: view(b, role or "owner") for b, role in rows}
+    ordered = [visible.pop(bid) for bid in user.backlog_order or [] if bid in visible]
+    return [*ordered, *visible.values()]
 
 
 @router.post("", status_code=201)
@@ -120,6 +126,18 @@ async def create_backlog(data: BacklogInput, db: DB, user: Current) -> BacklogVi
     db.add(backlog)
     await db.commit()
     return view(backlog, "owner")
+
+
+@router.put("/order", status_code=204)
+async def order_backlogs(data: BacklogOrder, db: DB, user: Current) -> None:
+    ids = set(data.ids)
+    if len(ids) != len(data.ids):
+        raise HTTPException(422, "invalid_input")
+    visible = await db.scalars(accessible(user.id).with_only_columns(Backlog.id))
+    if ids != set(visible):
+        raise HTTPException(409, "backlogs_changed")
+    user.backlog_order = data.ids
+    await db.commit()
 
 
 @router.put("/{backlog_id}")

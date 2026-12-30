@@ -168,6 +168,23 @@
         "title": "BacklogInput",
         "type": "object"
       },
+      "BacklogOrder": {
+        "properties": {
+          "ids": {
+            "items": {
+              "exclusiveMinimum": 0.0,
+              "type": "integer"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "BacklogOrder",
+        "type": "object"
+      },
       "BacklogView": {
         "properties": {
           "color": {
@@ -1622,6 +1639,37 @@
           }
         },
         "summary": "Create Backlog"
+      }
+    },
+    "/api/backlogs/order": {
+      "put": {
+        "operationId": "order_backlogs_api_backlogs_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BacklogOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Order Backlogs"
       }
     },
     "/api/backlogs/{backlog_id}": {
