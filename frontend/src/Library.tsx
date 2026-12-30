@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Archive,
@@ -25,6 +25,7 @@ import {
   LogOut,
   NotebookPen,
   Plus,
+  RotateCcw,
   Search,
   Settings2,
   Sparkles,
@@ -94,7 +95,154 @@ function fitTextarea(element: HTMLTextAreaElement | null, expand: boolean) {
   element.style.height = `${element.scrollHeight}px`
 }
 
-function SortOptions({ view, change }: { view: SavedView; change: (view: SavedView) => void }) {
+function ViewMenu({
+  label,
+  icon,
+  count,
+  resetLabel,
+  onReset,
+  children,
+}: {
+  label: string
+  icon: ReactNode
+  count: number
+  resetLabel: string
+  onReset: () => void
+  children: ReactNode
+}) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const menu = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+
+  useLayoutEffect(() => {
+    const element = menu.current
+    if (!open || !element) return
+    const controller = new AbortController()
+    const capture = { signal: controller.signal, capture: true }
+    const closeOutside = (event: Event) => {
+      if (!event.composedPath().includes(element)) setOpen(false)
+    }
+    window.addEventListener('pointerdown', closeOutside, capture)
+    window.addEventListener('click', closeOutside, capture)
+    window.addEventListener('focusin', closeOutside, capture)
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        setOpen(false)
+        trigger.current?.focus({ preventScroll: true })
+      },
+      capture,
+    )
+    if (matchMedia('(pointer: fine)').matches || trigger.current?.matches(':focus-visible')) {
+      element.querySelector<HTMLElement>('input, select')?.focus({ preventScroll: true })
+    }
+    return () => controller.abort()
+  }, [open])
+
+  return (
+    <div className="view-menu" ref={menu}>
+      <button
+        ref={trigger}
+        className={`small ${open || count ? 'soft' : 'quiet'}`}
+        aria-label={label}
+        aria-describedby={count ? `${id}-count` : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {icon}
+        <span className="desktop">{label}</span>
+        {count > 0 && (
+          <span className="counter" id={`${id}-count`}>
+            {count}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="context-panel view-panel" id={id} role="dialog" aria-label={label}>
+          <div className="stack">
+            <div className="actions">
+              <h3>{label}</h3>
+              <button className="quiet small right" disabled={!count} onClick={onReset}>
+                <RotateCcw />
+                {resetLabel}
+              </button>
+            </div>
+            {children}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+type ViewOptions = { view: SavedView; change: (view: SavedView) => void }
+
+function FilterOptions({
+  view,
+  change,
+  notes,
+  query,
+  search,
+  showLabels,
+}: ViewOptions & {
+  notes: Note[]
+  query: string
+  search: (query: string) => void
+  showLabels: boolean
+}) {
+  const { t } = useLocale()
+  const { kind, tag } = view
+  const tags = new Set(notes.flatMap((n) => n.tags))
+  if (tag) tags.add(tag)
+  return (
+    <>
+      <input
+        type="search"
+        value={query}
+        placeholder={t.library.searchHint}
+        aria-label={t.library.search}
+        onChange={(e) => search(e.target.value)}
+      />
+      <label>
+        {showLabels && t.note.type}
+        <select
+          aria-label={t.note.type}
+          value={kind ?? ''}
+          onChange={(e) => change({ ...view, kind: kinds.find((k) => k === e.target.value) ?? null })}
+        >
+          <option value="">{t.library.allTypes}</option>
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {t.kinds[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {showLabels && t.library.tag}
+        <select
+          aria-label={t.library.tag}
+          value={tag ?? ''}
+          onChange={(e) => change({ ...view, tag: e.target.value || null })}
+        >
+          <option value="">{t.library.allTags}</option>
+          {[...tags].sort().map((item) => (
+            <option key={item} value={item}>
+              #{item}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  )
+}
+
+function SortOptions({ view, change }: ViewOptions) {
   const { t } = useLocale()
   const options: [SavedView['sort_by'], string][] = [
     ['created_at', t.sort.created],
@@ -107,36 +255,31 @@ function SortOptions({ view, change }: { view: SavedView; change: (view: SavedVi
     ['content', t.note.content],
   ]
   return (
-    <div className="filters sort-options">
-      <select
-        aria-label={t.sort.by}
-        value={view.sort_by}
-        onChange={(e) => change({ ...view, sort_by: options[e.target.selectedIndex][0] })}
-      >
-        {options.map(([field, label]) => (
-          <option key={field} value={field}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label={t.sort.direction}
-        value={view.direction}
-        onChange={(e) => change({ ...view, direction: e.target.value === 'asc' ? 'asc' : 'desc' })}
-      >
-        <option value="asc">{t.sort.ascending}</option>
-        <option value="desc">{t.sort.descending}</option>
-      </select>
-      {(view.sort_by !== defaultView.sort_by || view.direction !== defaultView.direction) && (
-        <button
-          className="icon"
-          aria-label={t.sort.reset}
-          onClick={() => change({ ...view, sort_by: defaultView.sort_by, direction: defaultView.direction })}
+    <>
+      <label>
+        {t.sort.by}
+        <select
+          value={view.sort_by}
+          onChange={(e) => change({ ...view, sort_by: options[e.target.selectedIndex][0] })}
         >
-          <X />
-        </button>
-      )}
-    </div>
+          {options.map(([field, label]) => (
+            <option key={field} value={field}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t.sort.direction}
+        <select
+          value={view.direction}
+          onChange={(e) => change({ ...view, direction: e.target.value === 'asc' ? 'asc' : 'desc' })}
+        >
+          <option value="asc">{t.sort.ascending}</option>
+          <option value="desc">{t.sort.descending}</option>
+        </select>
+      </label>
+    </>
   )
 }
 
@@ -160,8 +303,7 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
   const saveLabel = unchanged ? t.library.savedView : t.library.saveView
   const viewAction = useAction()
   const [deletingView, confirmDeleteView] = useState(false)
-  const [filters, toggleFilters] = useState(Boolean(kind || tag))
-  const [sorting, toggleSorting] = useState(false)
+  const [inlineFilters, setInlineFilters] = useState(false)
   const [query, setQuery] = useState('')
   const inbox = mode === 'inbox'
   const leaving = Boolean(backlog && leavingId === backlog.id)
@@ -177,8 +319,6 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
     if (inbox) return !n.reviewed
     return !backlog || n.backlog_id === backlog.id
   })
-  const tags = new Set(relevant.flatMap((n) => n.tags))
-  if (tag) tags.add(tag)
   const matching = relevant.filter(
     (n) => (!kind || n.kind === kind) && (!tag || n.tags.includes(tag)) && matches(n, query),
   )
@@ -193,7 +333,18 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
               .includes(query.trim().toLowerCase()),
         )
       : []
-  const filtered = Boolean(kind || tag || query)
+  const filterCount = [kind, tag, query.trim()].filter(Boolean).length
+  const filtered = filterCount > 0
+  const filterFields = (
+    <FilterOptions
+      view={view}
+      change={setView}
+      notes={relevant}
+      query={query}
+      search={setQuery}
+      showLabels={Boolean(backlog)}
+    />
+  )
   function clear() {
     setView({ ...view, kind: null, tag: null })
     setQuery('')
@@ -204,8 +355,6 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
       await refresh()
       if (!next) {
         confirmDeleteView(false)
-        toggleFilters(false)
-        toggleSorting(false)
         setQuery('')
       }
       setView((current) => (current === draft ? null : current))
@@ -282,25 +431,39 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           </h2>
         )}
         <div className={backlog ? 'actions view-tools' : 'actions'}>
-          <button
-            className={`quiet small ${filtered ? 'selected' : ''}`}
-            aria-label={t.library.filter}
-            aria-expanded={filters}
-            onClick={() => toggleFilters(!filters)}
-          >
-            <ListFilter />
-            <span className="desktop">{t.library.filter}</span>
-          </button>
-          {backlog && !board && (
-            <button
-              className={`quiet small ${sorted ? 'selected' : ''}`}
-              aria-label={t.library.sort}
-              aria-expanded={sorting}
-              onClick={() => toggleSorting(!sorting)}
+          {backlog ? (
+            <ViewMenu
+              label={t.library.filter}
+              icon={<ListFilter />}
+              count={filterCount}
+              resetLabel={t.library.clearFilters}
+              onReset={clear}
             >
-              <ArrowUpDown />
-              <span className="desktop">{t.library.sort}</span>
+              {filterFields}
+            </ViewMenu>
+          ) : (
+            <button
+              className={`quiet small ${filtered ? 'selected' : ''}`}
+              aria-label={t.library.filter}
+              aria-expanded={inlineFilters}
+              onClick={() => setInlineFilters(!inlineFilters)}
+            >
+              <ListFilter />
+              <span className="desktop">{t.library.filter}</span>
             </button>
+          )}
+          {backlog && !board && (
+            <ViewMenu
+              label={t.library.sort}
+              icon={<ArrowUpDown />}
+              count={sorted ? 1 : 0}
+              resetLabel={t.sort.reset}
+              onReset={() =>
+                setView({ ...view, sort_by: defaultView.sort_by, direction: defaultView.direction })
+              }
+            >
+              <SortOptions view={view} change={setView} />
+            </ViewMenu>
           )}
           {backlog && (
             <div className="view-save">
@@ -352,39 +515,9 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
       ) : (
         <Alert error={viewAction.error} />
       )}
-      {filters && (
+      {!backlog && inlineFilters && (
         <div className="filters">
-          <input
-            type="search"
-            value={query}
-            placeholder={t.library.searchHint}
-            aria-label={t.library.search}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <select
-            aria-label={t.note.type}
-            value={kind ?? ''}
-            onChange={(e) => setView({ ...view, kind: kinds.find((k) => k === e.target.value) ?? null })}
-          >
-            <option value="">{t.library.allTypes}</option>
-            {kinds.map((k) => (
-              <option key={k} value={k}>
-                {t.kinds[k]}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t.library.tag}
-            value={tag ?? ''}
-            onChange={(e) => setView({ ...view, tag: e.target.value || null })}
-          >
-            <option value="">{t.library.allTags}</option>
-            {[...tags].sort().map((item) => (
-              <option key={item} value={item}>
-                #{item}
-              </option>
-            ))}
-          </select>
+          {filterFields}
           {filtered && (
             <button className="icon" onClick={clear} aria-label={t.library.clearFilters}>
               <X />
@@ -392,7 +525,6 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           )}
         </div>
       )}
-      {backlog && !board && sorting && <SortOptions view={view} change={setView} />}
       {board && backlog ? (
         <Board backlog={backlog} notes={visible} />
       ) : (
@@ -563,6 +695,10 @@ function useNoteMenu(note: Note, onOpen?: () => void, moves?: CardActions) {
   }
 }
 
+function laneClass(index: number) {
+  return `lane-name lane-${index % 5}`
+}
+
 function NoteRow({
   note,
   inBacklog = false,
@@ -575,7 +711,7 @@ function NoteRow({
   const { t, locale } = useLocale()
   const { backlogs } = useWorkspace()
   const space = backlogs.find((b) => b.id === (note.backlog_id ?? note.suggested_backlog_id))
-  const column = space?.columns.find((c) => c.id === note.column_id)
+  const columnIndex = space?.columns.findIndex((c) => c.id === note.column_id) ?? -1
   const Icon = kindIcons[note.kind]
   const menu = useNoteMenu(note, onOpen)
   const edit: RowAction | undefined =
@@ -618,7 +754,9 @@ function NoteRow({
                     {t.note.unassigned}
                   </span>
                 ))}
-              {column && inBacklog && <span className="meta-space">{columnName(column, t)}</span>}
+              {inBacklog && space && columnIndex >= 0 && (
+                <span className={laneClass(columnIndex)}>{columnName(space.columns[columnIndex], t)}</span>
+              )}
               {note.tags.slice(0, 2).map((tag) => (
                 <span className="tag" key={tag}>
                   {tag}
@@ -753,10 +891,7 @@ function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
           return (
             <section className={`lane${over ? ' over' : ''}`} key={column.id} data-column-id={column.id}>
               <div className="lane-head" data-drop={over?.anchor_id === null ? 'after' : undefined}>
-                <h3 className={`lane-name lane-${i % 5}`}>
-                  <i />
-                  {columnName(column, t)}
-                </h3>
+                <h3 className={laneClass(i)}>{columnName(column, t)}</h3>
                 <span className="count">{items.length}</span>
                 {canEdit && (
                   <button
