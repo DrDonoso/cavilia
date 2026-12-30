@@ -14,7 +14,21 @@ test('first run, capture retry, manual filing, recording and local sign-in', asy
   await page.locator('[name=password]').fill(password)
   await page.locator('[name=confirm]').fill(password)
   await page.getByRole('button', { name: 'Create account' }).click()
+  const guide = page.getByRole('dialog', { name: 'Getting started' })
+  await expect(guide.getByRole('button', { name: 'Send capture' })).toBeFocused()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(guide.getByRole('button', { name: 'Organize' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(guide.getByText('Home (example)')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toContainText('Practice complete')
+  for (const area of ['captures', 'notes', 'backlogs']) {
+    expect(await (await page.request.get(`/api/${area}`)).json()).toEqual([])
+  }
+  await page.reload()
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible()
+  await expect(guide).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Version .*Local build/ })).toBeVisible()
   await page.getByRole('button', { name: 'New backlog', exact: true }).click()
   await page.getByLabel('Backlog name').fill('Workshop')
@@ -99,6 +113,10 @@ test('first run, capture retry, manual filing, recording and local sign-in', asy
   await page.locator('[name=username]').fill('reader')
   await page.locator('[name=password]').fill(readerPassword)
   await page.getByRole('button', { name: 'Sign in' }).click()
+  await guide.getByRole('button', { name: 'Skip' }).click()
+  await page.reload()
+  await expect(page.getByText('Bring notebooks')).toBeVisible()
+  await expect(guide).toHaveCount(0)
   await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByRole('link', { name: 'Administration' })).toHaveCount(0)
   await expect(page.locator('.quota-summary')).toContainText('0.00 USD / 0.05 USD')
@@ -116,6 +134,25 @@ test('first run, capture retry, manual filing, recording and local sign-in', asy
   await page.keyboard.press('Escape')
   await page.getByRole('link', { name: 'Originals' }).click()
   await expect(page.getByText('Your captures will appear here.')).toBeVisible()
+})
+
+test('a failed guide request leaves the inbox usable and replay retries it', async ({ page }) => {
+  const headers = { 'X-Cavilia': '1' }
+  const account = { username: 'practice', password: crypto.randomUUID() }
+  await page.request.post('/api/auth/login', { headers, data: { username: 'review', password } })
+  const created = await page.request.post('/api/admin/users', { headers, data: account })
+  expect(created.status()).toBe(201)
+  await page.request.post('/api/auth/login', { headers, data: account })
+  await page.route('**/api/onboarding/start', (route) => route.abort(), { times: 1 })
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('Replay guide')
+  await expect(page.getByRole('textbox', { name: 'Write an idea' })).toBeEditable()
+  await page.getByRole('link', { name: 'Settings' }).click()
+  const retry = page.waitForResponse('**/api/onboarding/start')
+  await page.getByRole('button', { name: 'Replay guide' }).click()
+  expect(await (await retry).json()).toBe(true)
+  await page.getByRole('button', { name: 'Skip' }).click()
+  expect((await (await page.request.get('/api/auth/status')).json()).onboarding_pending).toBe(false)
 })
 
 test('a rejected drop restores the previous order and a saved order survives reload', async ({ page }) => {

@@ -1265,6 +1265,10 @@
             "title": "Max Audio Bytes",
             "type": "integer"
           },
+          "onboarding_pending": {
+            "title": "Onboarding Pending",
+            "type": "boolean"
+          },
           "smtp": {
             "enum": [
               "disabled",
@@ -1301,6 +1305,7 @@
         "required": [
           "initialized",
           "user",
+          "onboarding_pending",
           "google",
           "smtp",
           "transcription",
@@ -2880,6 +2885,36 @@
           }
         },
         "summary": "Mark Reviewed"
+      }
+    },
+    "/api/onboarding/start": {
+      "post": {
+        "description": "Return true only to the first device opening the guide for this account.",
+        "operationId": "start_onboarding_api_onboarding_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Start Onboarding Api Onboarding Start Post",
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Start Onboarding"
       }
     },
     "/api/version": {

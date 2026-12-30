@@ -26,6 +26,8 @@ Vite proxies `/api` and `/health` to the local API. For Google and invitation te
 
 The browser sends a UUID with each text or binary audio capture. Retrying a request with that UUID returns the original row for that user. Authenticated writes use the session cookie and the `X-Cavilia: 1` header. The API does not enable cross-origin access. Original files are stored under `AUDIO_DIR` (default `data/audio`), never in the static tree.
 
+Migration `0006` leaves existing accounts out of automatic onboarding. For new accounts, `GET /api/auth/status` returns `onboarding_pending` until the inbox calls `POST /api/onboarding/start`. Only the first caller receives `true`, even across devices. The practice content stays in the dialog, separate from workspace data. Replaying the guide from Settings doesn't reset the flag or the account's release notes.
+
 `GET /api/backlogs` applies the account's saved order only to currently visible backlogs, then appends unranked ones by ID. `PUT /api/backlogs/order` takes `{"ids": [...]}` with every visible backlog exactly once, including read-only memberships. If the set has changed, the client refreshes the list after a 409. Reordering never edits a backlog or its members.
 
 Each backlog's `saved_view` belongs to the current account. `PUT /api/backlogs/{id}/view` replaces it with `board`, `sort_by`, `direction`, `kind` and `tag`; `DELETE` removes it. Readers can save their own view. Search text is never part of the preference. The client sorts filtered lists without changing the chronological order of `GET /api/notes`.

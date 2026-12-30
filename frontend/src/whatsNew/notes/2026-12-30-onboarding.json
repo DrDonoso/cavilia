@@ -1,0 +1,12 @@
+{
+  "type": "new",
+  "audience": "all",
+  "es": {
+    "title": "Practica con una idea de ejemplo",
+    "body": "Las cuentas nuevas pueden probar cómo capturar una idea, organizarla y guardarla en un backlog sin crear nada real. Puedes saltarte la guía o abrirla desde Ajustes → Repetir guía."
+  },
+  "en": {
+    "title": "Practice with an example idea",
+    "body": "New accounts can try capturing an idea, organizing it and saving it to a backlog without creating real content. Skip the guide at any step or open it from Settings → Replay guide."
+  }
+}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, KeyRound, Mail, RotateCw, UserPlus, X } from 'lucide-react'
+import { Check, CirclePlay, KeyRound, Mail, RotateCw, UserPlus, X } from 'lucide-react'
 import { api, sessionQuery, startGoogle, type Account, type Models, type Status } from './api/client'
 import { IdentityFields, PasswordField } from './Auth'
 import { RoleOptions, ShareWarning } from './Backlogs'
@@ -9,7 +9,7 @@ import { AccountRow, QuotaSummary } from './Quotas'
 import { Alert, Dialog, Language, Loading, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
-export function Settings() {
+export function Settings({ onReplay }: { onReplay: () => void }) {
   const { locale, t } = useLocale()
   const { user, status, notify } = useWorkspace()
   const client = useQueryClient()
@@ -43,6 +43,13 @@ export function Settings() {
             })
           }
         />
+      </div>
+      <div className="setting">
+        {t('Primeros pasos', 'Getting started')}
+        <button className="secondary small" onClick={onReplay} aria-haspopup="dialog">
+          <CirclePlay />
+          {t('Repetir guía', 'Replay guide')}
+        </button>
       </div>
       {status.google === 'ready' && (
         <div className="setting">

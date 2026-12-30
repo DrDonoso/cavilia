@@ -27,6 +27,26 @@ async def test_first_admin_is_atomic() -> None:
         assert sum(bool(u and u["is_admin"]) for u in users) == 1
 
 
+async def test_onboarding_starts_once_across_devices(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    status = "/api/auth/status"
+    start = "/api/onboarding/start"
+    async with browser() as other:
+        assert not (await other.get(status)).json()["onboarding_pending"]
+        assert (await other.post(start)).status_code == 401
+        await other.post("/api/auth/login", json=credentials("owner"))
+        assert (await other.get(status)).json()["onboarding_pending"]
+        assert (await admin.get(status)).json()["onboarding_pending"]
+        results = await asyncio.gather(admin.post(start), other.post(start))
+        assert sorted(r.json() for r in results) == [False, True]
+        assert not (await other.get(status)).json()["onboarding_pending"]
+    assert (await admin.post(start)).json() is False
+    assert (await member.get(status)).json()["onboarding_pending"]
+    assert (await member.post(start)).json() is True
+    assert (await member.get("/api/whats-new")).json() is None
+
+
 async def test_only_admin_manages_independent_ai_limits(
     admin: AsyncClient, member: AsyncClient
 ) -> None:
@@ -341,6 +361,7 @@ async def test_optional_smtp_and_single_use_invitation(
         await admin.post(path, json=payload)
         data["token"] = sender.call_args.args[1]
         assert (await client.post("/api/auth/accept", json=data)).status_code == 201
+        assert (await client.get("/api/auth/status")).json()["onboarding_pending"]
         assert (await client.get("/api/backlogs")).json()[0]["role"] == "editor"
         assert (await client.post("/api/auth/accept", json=data)).status_code == 400
 
@@ -381,6 +402,7 @@ async def test_google_requires_link_or_matching_invitation(
         assert "email_mismatch" in await sign_in(**invite)
         mock_identity.return_value = identity
         assert await sign_in(**invite) == "/"
+        assert (await client.get("/api/auth/status")).json()["onboarding_pending"]
         await client.post("/api/auth/logout")
         assert await sign_in(intent="login") == "/"
         assert (await client.get("/api/auth/status")).json()["user"]["username"] == "new"

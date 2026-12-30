@@ -520,7 +520,7 @@ hr {
   margin: auto 0;
   background: #e9e6f6;
 }
-.steps span:nth-child(2) {
+.steps span:last-of-type {
   margin-right: 6px;
 }
 .steps .active {
@@ -1524,6 +1524,106 @@ dialog.wide {
 }
 dialog::backdrop {
   background: #21202b52;
+}
+.guide {
+  position: fixed;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 10px 24px #21194029);
+  width: min(440px, calc(100vw - 28px));
+  max-height: calc(100dvh - 24px);
+}
+.guide.anchored {
+  inset: var(--guide-top) auto auto var(--guide-left);
+  margin: 0;
+  width: var(--guide-width);
+}
+.guide::backdrop {
+  background: #221e385c;
+  backdrop-filter: blur(1.5px);
+}
+.guide > div {
+  background: white;
+  border-radius: 15px;
+}
+.guide .capture-box {
+  min-height: var(--guide-height);
+}
+.guide .capture-info {
+  padding-right: 12px;
+}
+.guide .guide-target {
+  min-width: 40px;
+  min-height: 40px;
+  box-shadow:
+    0 0 0 3px white,
+    0 0 0 5px var(--accent),
+    0 0 0 9px var(--lavender);
+}
+.guide-target:focus-visible {
+  outline-offset: 6px;
+}
+.guide .quiet.guide-target {
+  background: var(--lavender);
+  color: var(--accent);
+}
+.guide-review {
+  padding: 0 16px 3px;
+}
+.guide-review .list-bar {
+  margin: 0;
+  padding: 12px 0;
+}
+.guide-review .row {
+  border: 0;
+  gap: 16px;
+}
+.guide-review .row-title strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.guide-note {
+  padding: 22px;
+  gap: 14px;
+}
+.guide-note strong {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.guide-tip {
+  position: relative;
+  width: min(100%, 350px);
+  margin: 20px 0 0 auto;
+  padding: 12px 20px 18px;
+}
+.guide-tip::before {
+  content: '';
+  position: absolute;
+  right: var(--guide-pointer);
+  top: 0;
+  width: 15px;
+  height: 15px;
+  background: white;
+  transform: translate(50%, -50%) rotate(45deg);
+}
+.guide-tip .steps {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.guide-tip .steps span {
+  width: 15px;
+}
+.guide-tip button {
+  margin-right: -10px;
+}
+.guide-tip h2 {
+  margin: 6px 0 4px;
+}
+.guide-tip p {
+  color: #535158;
+  line-height: 1.55;
 }
 .dialog-head {
   display: flex;

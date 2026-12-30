@@ -10,7 +10,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import and_, delete, exists, select, text
+from sqlalchemy import and_, delete, exists, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -79,6 +79,7 @@ async def account(db: AsyncSession, user: User) -> Account:
 class Status(BaseModel):
     initialized: bool
     user: Account | None
+    onboarding_pending: bool
     google: ServiceState
     smtp: ServiceState
     transcription: ServiceState
@@ -167,6 +168,7 @@ async def status(db: DB, request: Request) -> Status:
     return Status(
         initialized=bool(await db.scalar(select(exists().where(User.is_admin)))),
         user=await account(db, user) if user else None,
+        onboarding_pending=user.onboarding_pending if user else False,
         google=settings.google,
         smtp=settings.smtp,
         transcription=settings.transcription,
@@ -176,6 +178,19 @@ async def status(db: DB, request: Request) -> Status:
         if settings.app_version == "local"
         else settings.app_version,
     )
+
+
+@router.post("/onboarding/start")
+async def start_onboarding(db: DB, user: Current) -> bool:
+    """Return true only to the first device opening the guide for this account."""
+    claimed = await db.scalar(
+        update(User)
+        .where(User.id == user.id, User.onboarding_pending)
+        .values(onboarding_pending=False)
+        .returning(User.id)
+    )
+    await db.commit()
+    return claimed is not None
 
 
 @router.get("/version")
