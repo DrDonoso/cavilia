@@ -3,6 +3,7 @@ import logging
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryFile
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -17,8 +18,9 @@ from starlette.concurrency import run_in_threadpool
 from cavilia.accounts import Current
 from cavilia.config import settings
 from cavilia.db import DB
-from cavilia.models import Capture, CaptureState, Note
+from cavilia.models import AIUsage, Capture, CaptureState, Note
 from cavilia.notes import private_capture, private_captures
+from cavilia.quotas import current_month, quota_error
 
 router = APIRouter(prefix="/captures")
 logger = logging.getLogger(__name__)
@@ -31,6 +33,7 @@ class CaptureView(BaseModel):
     transcript: str | None
     has_audio: bool
     audio_bytes: int | None
+    audio_duration_ms: int | None
     state: CaptureState
     error: str | None
 
@@ -48,6 +51,7 @@ def view(source: Capture) -> CaptureView:
         transcript=source.transcript,
         has_audio=bool(source.audio_file),
         audio_bytes=source.audio_bytes,
+        audio_duration_ms=source.audio_duration_ms,
         state=source.state,
         error=source.error,
     )
@@ -67,6 +71,7 @@ async def save(
     audio_file: str | None = None,
     audio_type: str | None = None,
     audio_bytes: int | None = None,
+    audio_duration_ms: int | None = None,
 ) -> Capture:
     inserted = await db.scalar(
         insert(Capture)
@@ -77,6 +82,7 @@ async def save(
             audio_file=audio_file,
             audio_type=audio_type,
             audio_bytes=audio_bytes,
+            audio_duration_ms=audio_duration_ms,
             state=initial_state(text is not None),
         )
         .on_conflict_do_nothing(index_elements=["owner_id", "request_id"])
@@ -113,19 +119,60 @@ audio_formats = {
 }
 
 
-def inspect_audio(path: Path) -> tuple[str, str]:
+probe = [
+    "ffprobe",
+    "-v",
+    "error",
+    "-protocol_whitelist",
+    "file",
+    "-format_whitelist",
+    "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,wav,mp3,ogg,flac",
+    "-show_entries",
+]
+
+
+def audio_duration(path: Path, duration: str | None) -> int | None:
+    try:
+        seconds = float(duration or 0)
+        if seconds <= 0:
+            # MediaRecorder WebM streams often omit duration. Keep packet output out of RAM.
+            with TemporaryFile() as packets:
+                subprocess.run(
+                    [
+                        *probe,
+                        "packet=pts_time,duration_time",
+                        "-of",
+                        "csv=p=0",
+                        str(path.absolute()),
+                    ],
+                    stdout=packets,
+                    stderr=subprocess.DEVNULL,
+                    timeout=12,
+                    check=True,
+                )
+                packets.seek(0)
+                start, end = float("inf"), float("-inf")
+                for line in packets:
+                    if line.strip():
+                        pts, length, *_ = line.split(b",")
+                        start = min(start, float(pts))
+                        end = max(end, float(pts) + float(length))
+                seconds = end - start
+        if 0 < seconds < 2**53 / 1000:
+            return max(1, round(seconds * 1000))
+    except (subprocess.SubprocessError, OSError, ValueError) as exc:
+        logger.warning("Cannot measure audio duration (%s)", type(exc).__name__)
+        return None
+    logger.warning("No usable audio duration")
+    return None
+
+
+def inspect_audio(path: Path) -> tuple[str, str, int | None]:
     try:
         result = subprocess.run(
             [
-                "ffprobe",
-                "-v",
-                "error",
-                "-protocol_whitelist",
-                "file",
-                "-format_whitelist",
-                "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,wav,mp3,ogg,flac",
-                "-show_entries",
-                "format=format_name:stream=codec_type,codec_name",
+                *probe,
+                "format=format_name,duration:stream=codec_type,codec_name,duration",
                 "-of",
                 "json",
                 str(path.absolute()),
@@ -142,7 +189,9 @@ def inspect_audio(path: Path) -> tuple[str, str]:
             or not streams[0].get("codec_name")
         ):
             raise HTTPException(415, "invalid_audio")
-        return audio_formats[info["format"]["format_name"].split(",")[0]]
+        ext, mime = audio_formats[info["format"]["format_name"].split(",")[0]]
+        duration = streams[0].get("duration") or info["format"].get("duration")
+        return ext, mime, audio_duration(path, duration)
     except (subprocess.SubprocessError, ValueError, KeyError) as exc:
         raise HTTPException(415, "invalid_audio") from exc
     except FileNotFoundError as exc:
@@ -174,10 +223,16 @@ async def capture_audio(request_id: UUID, request: Request, db: DB, user: Curren
                 await output.write(chunk)
         if not size:
             raise HTTPException(415, "invalid_audio")
-        ext, mime = await run_in_threadpool(inspect_audio, path)
+        ext, mime, duration = await run_in_threadpool(inspect_audio, path)
         path = path.rename(path.with_suffix(f".{ext}"))
         source = await save(
-            db, user.id, request_id, audio_file=path.name, audio_type=mime, audio_bytes=size
+            db,
+            user.id,
+            request_id,
+            audio_file=path.name,
+            audio_type=mime,
+            audio_bytes=size,
+            audio_duration_ms=duration,
         )
         keep = source.audio_file == path.name
         return view(source)
@@ -215,9 +270,10 @@ async def remove_content(
         source.audio_file = None
         source.audio_type = None
         source.audio_bytes = None
+        source.audio_duration_ms = None
     if part in ("transcript", "original"):
         source.transcript = None
-        if source.state == "failed":
+        if source.state in ("manual", "failed"):
             source.error = None
             source.state = "manual"
     if part == "original":
@@ -256,6 +312,9 @@ async def retry(capture_id: int, db: DB, user: Current) -> CaptureView:
     source.state = initial_state(bool(source.text or source.transcript))
     if source.state == "manual":
         raise HTTPException(409, "provider_unavailable")
+    reason = quota_error(user, await db.get(AIUsage, (user.id, current_month())), source)
+    if reason:
+        raise HTTPException(409, reason)
     source.error = None
     await db.commit()
     return view(source)

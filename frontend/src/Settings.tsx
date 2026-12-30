@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, KeyRound, Mail, RotateCw, UserPlus, X } from 'lucide-react'
-import { api, startGoogle, type Account, type Models, type Status } from './api/client'
+import { api, sessionQuery, startGoogle, type Account, type Models, type Status } from './api/client'
 import { IdentityFields, PasswordField } from './Auth'
 import { RoleOptions, ShareWarning } from './Backlogs'
 import { useLocale } from './locale'
+import { AccountRow, QuotaSummary } from './Quotas'
 import { Alert, Dialog, Language, Loading, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
@@ -12,7 +13,12 @@ export function Settings() {
   const { locale, t } = useLocale()
   const { user, status, notify } = useWorkspace()
   const client = useQueryClient()
+  const session = useQuery({ ...sessionQuery, refetchOnMount: 'always', refetchInterval: 30_000 })
   const action = useAction()
+  const reset = new Date(user.ai_quota.resets_on).toLocaleDateString(locale, {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  })
   return (
     <section className="settings">
       <h1>{t('Ajustes', 'Settings')}</h1>
@@ -58,7 +64,10 @@ export function Settings() {
           )}
         </div>
       )}
-      <Alert error={action.error} />
+      <Alert error={session.isError ? 'offline' : action.error} />
+      <h2>{t('Consumo de IA', 'AI usage')}</h2>
+      <p>{t(`Próxima renovación: ${reset} (UTC).`, `Resets on ${reset} (UTC).`)}</p>
+      <QuotaSummary quota={user.ai_quota} />
       <h2>{t('Captura y privacidad', 'Capture and privacy')}</h2>
       <p>
         {t(
@@ -102,7 +111,12 @@ export function Administration() {
   const { locale, t } = useLocale()
   const [dialog, setDialog] = useState<'user' | 'invite' | null>(null)
   const action = useAction()
-  const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => api<Account[]>('/admin/users') })
+  const accounts = useQuery({
+    queryKey: ['accounts', user.id],
+    queryFn: () => api<Account[]>('/admin/users'),
+    refetchOnMount: 'always',
+    refetchInterval: 30_000,
+  })
   const path = '/admin/invitations'
   const invitations = useQuery({
     queryKey: ['invitations'],
@@ -128,8 +142,8 @@ export function Administration() {
       {import.meta.env.MODE === 'demo' && (
         <p>
           {t(
-            'Demo: no se envían correos. Utiliza solo datos ficticios.',
-            'Demo: no mail is sent. Use fictional details only.',
+            'Demo: consumo de IA simulado y sin envío de correos. Utiliza solo datos ficticios.',
+            'Demo: AI usage is simulated and no mail is sent. Use fictional details only.',
           )}
         </p>
       )}
@@ -158,19 +172,16 @@ export function Administration() {
           )}
         </p>
       )}
+      <p>
+        {t(
+          'Las cuotas de IA se renuevan el primer día de cada mes (UTC). Los importes los comunica el proveedor.',
+          'AI quotas reset on the first day of each month (UTC). Costs are reported by the provider.',
+        )}
+      </p>
       <Alert error={accounts.isError || invitations.isError ? 'offline' : action.error} />
       {accounts.isPending && <Loading />}
       {accounts.data?.map((u) => (
-        <div className="person" key={u.id}>
-          <span className="avatar">{u.name.slice(0, 1).toUpperCase()}</span>
-          <span className="clip">
-            {u.name} {u.id === user.id && t('(tú)', '(you)')}
-            <small>
-              @{u.username} {u.email && ` · ${u.email}`}
-            </small>
-          </span>
-          {u.is_admin && <span className="tag right">{t('Administrador', 'Administrator')}</span>}
-        </div>
+        <AccountRow account={u} key={u.id} />
       ))}
       {Boolean(invitations.data?.length) && <h2>{t('Invitaciones', 'Invitations')}</h2>}
       {invitations.data?.map((i) => (

@@ -1,0 +1,12 @@
+{
+  "type": "new",
+  "audience": "all",
+  "es": {
+    "title": "Consumo y cuotas de IA",
+    "body": "Consulta el gasto de clasificación, los tokens y los minutos de audio en Ajustes. En Administración se pueden fijar límites mensuales por cuenta. Si no queda saldo, conservas el original para organizarlo a mano o reintentar más adelante."
+  },
+  "en": {
+    "title": "AI usage and quotas",
+    "body": "Check classification spend, tokens and audio minutes in Settings. Administrators can set monthly limits per account. When a limit is reached, your original stays available to organize manually or retry later."
+  }
+}

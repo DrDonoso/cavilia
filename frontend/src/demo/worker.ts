@@ -4,7 +4,7 @@ import type { Backlog, Capture, CardMove, Models, Note, SavedView, Status } from
 import { browserLocale, translate } from '../locale'
 import { columnCards, placeCard } from '../noteOrder'
 import { newsFor } from '../whatsNew/notes'
-import { sample } from './sample'
+import { emptyQuota, sample } from './sample'
 
 const { user, people, backlogs, notes, captures, columns } = sample(browserLocale())
 const status: Status = {
@@ -67,6 +67,7 @@ async function capture(request: Request, isText: boolean, requestId: string) {
     state: blob ? 'queued' : 'ready',
     has_audio: Boolean(blob),
     audio_bytes: blob?.size ?? null,
+    audio_duration_ms: blob ? 12_500 : null,
     transcript: null,
     error: null,
   }
@@ -76,10 +77,34 @@ async function capture(request: Request, isText: boolean, requestId: string) {
   return processCapture(source)
 }
 
+function quotaError(source: Capture) {
+  const q = user.ai_quota
+  if (source.text || source.transcript) {
+    if (q.classification_paused) return 'classification_paused'
+    if (q.classification_limit_usd !== null) {
+      const limit = Number(q.classification_limit_usd)
+      if (limit === 0) return 'classification_disabled'
+      if (Number(q.classification_usd) >= limit) return 'classification_quota_exceeded'
+    }
+  } else if (q.transcription_limit_minutes !== null) {
+    if (q.transcription_limit_minutes === 0) return 'transcription_disabled'
+    if (source.audio_duration_ms === null) return 'transcription_duration_unknown'
+    if (q.transcription_ms + source.audio_duration_ms > q.transcription_limit_minutes * 60_000)
+      return 'transcription_quota_exceeded'
+  }
+  return null
+}
+
 function processCapture(source: Capture) {
   const value = source.text || source.transcript
-  source.error = null
-  if (value) {
+  source.error = quotaError(source)
+  if (source.error) {
+    source.state = 'manual'
+  } else if (value) {
+    const q = user.ai_quota
+    q.input_tokens += 1200
+    q.output_tokens += 150
+    q.classification_usd = (Number(q.classification_usd) + 0.0035).toFixed(10)
     organize(source, value)
     source.state = 'ready'
   } else {
@@ -93,14 +118,19 @@ function processCapture(source: Capture) {
 async function processAudio(source: Capture, value: string) {
   await delay(1000)
   if (!source.has_audio) return
+  source.error = quotaError(source)
+  if (source.error) {
+    source.state = 'manual'
+    return
+  }
+  user.ai_quota.transcription_ms += source.audio_duration_ms ?? 0
   source.state = 'processing'
   await delay(2500)
   if (!source.has_audio) return
   source.transcript = value
   await delay(2500)
   if (!source.has_audio) return
-  organize(source, value)
-  source.state = 'ready'
+  processCapture(source)
 }
 
 function organize(source: Capture, value: string) {
@@ -134,6 +164,7 @@ function deleteContent(source: Capture, part?: string) {
   if (!part || part === 'audio') {
     source.has_audio = false
     source.audio_bytes = null
+    source.audio_duration_ms = null
     audio.delete(source.id)
   }
   if (!part || part === 'transcript') {
@@ -249,8 +280,28 @@ async function backlogApi(request: Request, id: number, sub: string, target: str
   return HttpResponse.json(member)
 }
 
-async function adminApi(request: Request, sub: string, id: number) {
+async function adminApi(request: Request, sub: string, id: number, part: string, action: string) {
+  if (!user.is_admin) return fail('forbidden', 403)
   if (sub === 'users') {
+    if (part === 'ai-quota') {
+      const person = people.find((p) => p.id === id)
+      if (!person) return fail('not_found', 404)
+      if (request.method === 'POST' && action === 'resume') {
+        person.ai_quota.classification_paused = false
+      } else if (request.method === 'PUT' && !action) {
+        const data: Models['QuotaLimits'] = await request.json()
+        const usd = data.classification_limit_usd
+        const minutes = data.transcription_limit_minutes
+        if (
+          (usd !== null && !/^\d{1,10}(\.\d{1,10})?$/.test(String(usd))) ||
+          (minutes !== null && (!Number.isInteger(minutes) || minutes < 0 || minutes > 2_147_483_647))
+        )
+          return fail('invalid_input', 422)
+        person.ai_quota.classification_limit_usd = usd === null ? null : String(usd)
+        person.ai_quota.transcription_limit_minutes = minutes
+      } else return fail('not_found', 404)
+      return HttpResponse.json(person)
+    }
     if (request.method === 'GET') return HttpResponse.json(people)
     const { username, name, locale }: Models['AccountInput'] = await request.json()
     if (people.some((p) => p.username === username)) return fail('account_exists')
@@ -262,6 +313,7 @@ async function adminApi(request: Request, sub: string, id: number) {
       locale,
       is_admin: false,
       email: null,
+      ai_quota: emptyQuota(),
     }
     people.push(account)
     return HttpResponse.json(account)
@@ -290,8 +342,20 @@ async function adminApi(request: Request, sub: string, id: number) {
 // A single catch-all keeps even unsupported API calls inside this tab.
 export const worker = setupWorker(
   http.all('/api/*', async ({ request }) => {
-    const [area, key, sub, target] = new URL(request.url).pathname.slice(5).split('/')
+    const [area, key, sub, target, action] = new URL(request.url).pathname.slice(5).split('/')
     const method = request.method
+    const today = new Date().toISOString().slice(0, 10)
+    for (const person of people) {
+      const q = person.ai_quota
+      if (today >= q.resets_on) {
+        person.ai_quota = {
+          ...emptyQuota(),
+          classification_limit_usd: q.classification_limit_usd,
+          transcription_limit_minutes: q.transcription_limit_minutes,
+          classification_paused: q.classification_paused,
+        }
+      }
+    }
     if (area === 'backlogs' && key === 'order' && method === 'PUT') return orderBacklogs(request)
     const id = Number(key)
     if (area === 'auth') {
@@ -304,7 +368,7 @@ export const worker = setupWorker(
     }
     if (area === 'version') return HttpResponse.json({ state: 'current', latest: status.version })
     if (area === 'whats-new') return HttpResponse.json(seen)
-    if (area === 'admin') return adminApi(request, key, Number(sub))
+    if (area === 'admin') return adminApi(request, key, Number(sub), target, action)
     if (area === 'backlogs') return backlogApi(request, id, sub, target)
     if (area === 'captures') {
       if (!key) return HttpResponse.json(captures)
@@ -315,7 +379,10 @@ export const worker = setupWorker(
         return deleteContent(source, sub)
       if (method === 'POST' && (sub === 'dismiss' || sub === 'retry')) {
         if (source.state !== 'manual' && source.state !== 'failed') return fail('processing', 409)
-        if (sub === 'retry') return processCapture(source)
+        if (sub === 'retry') {
+          const reason = quotaError(source)
+          return reason ? fail(reason, 409) : processCapture(source)
+        }
         source.state = 'ready'
         source.error = null
         return ok()

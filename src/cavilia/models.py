@@ -1,8 +1,19 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Literal, TypedDict
 from uuid import UUID
 
-from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    UniqueConstraint,
+    false,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 Locale = Literal["en", "es"]
@@ -51,6 +62,28 @@ class User(Base):
     locale: Mapped[Locale] = mapped_column(String)
     seen_news: Mapped[list[str] | None] = mapped_column(JSON)
     backlog_order: Mapped[list[int] | None] = mapped_column(JSON)
+    classification_limit_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10))
+    transcription_limit_minutes: Mapped[int | None]
+    classification_paused: Mapped[bool] = mapped_column(server_default=false())
+
+
+class AIUsage(Base):
+    __tablename__ = "ai_usage"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    month: Mapped[date] = mapped_column(primary_key=True)
+    classification_usd: Mapped[Decimal] = mapped_column(Numeric(26, 10), server_default="0")
+    input_tokens: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    output_tokens: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    transcription_ms: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    cost_partial: Mapped[bool] = mapped_column(server_default=false())
+    tokens_partial: Mapped[bool] = mapped_column(server_default=false())
+    transcription_partial: Mapped[bool] = mapped_column(server_default=false())
+    # Keep the charge independent of the original: it can be deleted during the request.
+    classification_key: Mapped[UUID | None]
+    lease_until: Mapped[datetime | None]
 
 
 class LoginSession(Base):
@@ -124,6 +157,7 @@ class Capture(Base):
     audio_file: Mapped[str | None]
     audio_type: Mapped[str | None]
     audio_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    audio_duration_ms: Mapped[int | None] = mapped_column(BigInteger)
     transcript: Mapped[str | None]
     state: Mapped[CaptureState] = mapped_column(String)
     error: Mapped[str | None]

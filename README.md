@@ -45,6 +45,7 @@ Capture it once instead of deciding where each thought belongs while you're out.
 - **Customize a backlog.** Each backlog has a description and customizable columns. Right-click a backlog you own in the sidebar, press Shift+F10 on its link or tap **⋯** to rename it and change its color without leaving the current view.
 - **Share deliberately.** Owners manage members and columns. Editors can change notes. Readers can view them. Sharing a backlog includes existing and archived notes, never the private source recording.
 - **Use your own accounts.** Local passwords, optional email invitations and optional Google sign-in. No public registration.
+- **Manage AI usage.** Set a monthly classification budget in USD and a separate transcription allowance in minutes for each account. Everyone can check their own usage in Settings.
 - **Continue on another device.** Install the web app on iOS or Android. English and Spanish are built in. The language and read release notes follow your account.
 
 ## Screenshots
@@ -151,6 +152,17 @@ Use local or hosted services with OpenAI-compatible endpoints. Include the API p
 Supported audio containers include M4A/MP4, WebM, WAV, MP3, Ogg and FLAC. An upload must contain a single audio stream. Individual providers may support fewer formats. With transcription alone, the transcript is ready for manual review. With classification alone, written captures can be organized automatically. After a provider failure, retry the failed stage or organize the capture manually.
 
 In **Originals**, expand a capture or use quick actions to delete just the recording, just the transcript, or the entire original (including typed text). Deleting a transcript does not automatically transcribe the recording again. During processing only full deletion is available: pending results are discarded, but requests already sent to a provider cannot be recalled. Deletion is permanent and does **not** remove existing notes or proposals, which may contain copies of the text. Removing a capture from the inbox alone keeps its original.
+
+#### Monthly AI quotas
+
+Open **Administration → Accounts → Quotas** to edit an account, including your own. Leave either field blank for unlimited use (the default), or enter `0` to turn that service off for the account. Usage starts when this feature is installed and resets on the first day of each month (UTC). Editing a limit or deleting an original does not erase usage. Administrators see totals, not other people's private content.
+
+- **Classification:** Cavilia uses the USD amount reported for each response, not a request count or a local price list. [OmniRoute](https://github.com/cheaper-inference/OmniRoute/blob/v3.8.56/docs/reference/API_REFERENCE.md#L181-L183) and [LiteLLM](https://docs.litellm.ai/docs/proxy/response_headers) can supply it. The proxy's price may differ from the final invoice. Input and output tokens are informational. The last call can exceed the remaining budget because its cost is known only after it returns.
+- **Transcription:** the server measures each recording before sending it and counts its duration, including retries. If the whole recording does not fit, or its duration cannot be measured with a limit in place, Cavilia saves the audio without sending it. A classification retry reuses an existing transcript.
+
+With a classification budget, a missing or invalid cost or an unexplained zero pauses further classifications for that account. An identified OmniRoute cache hit at zero cost is fine. Check the provider's pricing for the actual model, then select **Resume** in Administration. This keeps the known spend marked as partial and does not reset the budget. For providers without cost reporting, leave the USD field blank.
+
+You can still capture and organize manually. Use **Retry** on a saved original when there is enough allowance. A renewal, a budget increase or **Resume** never resends captures automatically.
 
 #### Local transcription with Speaches
 

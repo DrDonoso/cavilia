@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from datetime import timedelta
+from datetime import date, timedelta
 from importlib.metadata import version as package_version
 from typing import Annotated
 
@@ -10,14 +10,15 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import delete, exists, select, text
+from sqlalchemy import and_, delete, exists, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from cavilia.config import ServiceState, settings
 from cavilia.db import DB
-from cavilia.models import Locale, LoginSession, User, now
+from cavilia.models import AIUsage, Locale, LoginSession, User, now
+from cavilia.quotas import QuotaLimits, QuotaView, current_month, quota_view
 from cavilia.releases import VersionCheck, check_version
 
 router = APIRouter()
@@ -54,9 +55,10 @@ class Account(BaseModel):
     is_admin: bool
     locale: Locale
     google_linked: bool
+    ai_quota: QuotaView
 
     @classmethod
-    def of(cls, user: User) -> Account:
+    def of(cls, user: User, month: date, usage: AIUsage | None) -> Account:
         return cls(
             id=user.id,
             username=user.username,
@@ -65,7 +67,13 @@ class Account(BaseModel):
             is_admin=user.is_admin,
             locale=user.locale,
             google_linked=user.google_subject is not None,
+            ai_quota=quota_view(user, month, usage),
         )
+
+
+async def account(db: AsyncSession, user: User) -> Account:
+    month = current_month()
+    return Account.of(user, month, await db.get(AIUsage, (user.id, month)))
 
 
 class Status(BaseModel):
@@ -150,7 +158,7 @@ async def establish_session(db: AsyncSession, user: User, response: Response) ->
         secure=settings.secure,
         samesite="lax",
     )
-    return Account.of(user)
+    return await account(db, user)
 
 
 @router.get("/auth/status")
@@ -158,7 +166,7 @@ async def status(db: DB, request: Request) -> Status:
     user = await signed_in(db, request)
     return Status(
         initialized=bool(await db.scalar(select(exists().where(User.is_admin)))),
-        user=Account.of(user) if user else None,
+        user=await account(db, user) if user else None,
         google=settings.google,
         smtp=settings.smtp,
         transcription=settings.transcription,
@@ -213,20 +221,49 @@ async def logout(db: DB, request: Request, response: Response) -> None:
 async def change_profile(data: Profile, db: DB, user: Current) -> Account:
     user.locale = data.locale
     await db.commit()
-    return Account.of(user)
+    return await account(db, user)
 
 
 @router.get("/admin/users")
 async def list_users(db: DB, admin: Admin) -> list[Account]:
-    users = await db.scalars(select(User).order_by(User.id))
-    return [Account.of(user) for user in users]
+    month = current_month()
+    rows = await db.execute(
+        select(User, AIUsage)
+        .outerjoin(AIUsage, and_(AIUsage.user_id == User.id, AIUsage.month == month))
+        .order_by(User.id)
+    )
+    return [Account.of(user, month, usage) for user, usage in rows]
 
 
 @router.post("/admin/users", status_code=201)
 async def create_account(data: AccountInput, db: DB, admin: Admin) -> Account:
     user = await create_local(db, data)
     await db.commit()
-    return Account.of(user)
+    return await account(db, user)
+
+
+async def quota_owner(db: DB, user_id: int) -> User:
+    user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
+    if user is None:
+        raise HTTPException(404, "not_found")
+    return user
+
+
+@router.put("/admin/users/{user_id}/ai-quota")
+async def set_quota(user_id: int, data: QuotaLimits, db: DB, admin: Admin) -> Account:
+    user = await quota_owner(db, user_id)
+    user.classification_limit_usd = data.classification_limit_usd
+    user.transcription_limit_minutes = data.transcription_limit_minutes
+    await db.commit()
+    return await account(db, user)
+
+
+@router.post("/admin/users/{user_id}/ai-quota/resume")
+async def resume_classification(user_id: int, db: DB, admin: Admin) -> Account:
+    user = await quota_owner(db, user_id)
+    user.classification_paused = False
+    await db.commit()
+    return await account(db, user)
 
 
 class News(BaseModel):

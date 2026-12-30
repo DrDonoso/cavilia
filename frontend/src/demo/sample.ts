@@ -1,5 +1,22 @@
-import type { Account, Backlog, Capture, Kind, Locale, Note } from '../api/client'
+import type { Account, Backlog, Capture, Kind, Locale, Models, Note } from '../api/client'
 import { translate } from '../locale'
+
+export function emptyQuota(): Models['QuotaView'] {
+  const now = new Date()
+  return {
+    classification_limit_usd: null,
+    transcription_limit_minutes: null,
+    classification_usd: '0',
+    transcription_ms: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+    cost_partial: false,
+    tokens_partial: false,
+    transcription_partial: false,
+    classification_paused: false,
+    resets_on: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10),
+  }
+}
 
 export function sample(locale: Locale) {
   const t = translate(locale)
@@ -11,6 +28,7 @@ export function sample(locale: Locale) {
     google_linked: false,
     is_admin: true,
     email: 'alex@example.org',
+    ai_quota: emptyQuota(),
   }
   const people: Account[] = [
     user,
@@ -21,6 +39,17 @@ export function sample(locale: Locale) {
       username: 'sam',
       is_admin: false,
       email: 'sam@example.org',
+      ai_quota: {
+        ...emptyQuota(),
+        classification_limit_usd: '1',
+        classification_usd: '0.8',
+        input_tokens: 42_000,
+        output_tokens: 9500,
+        transcription_limit_minutes: 60,
+        transcription_ms: 885_000,
+        cost_partial: true,
+        classification_paused: true,
+      },
     },
   ]
   const columns = ['todo', 'doing', 'done'].map((id) => ({ id, name: '' }))
@@ -112,6 +141,7 @@ export function sample(locale: Locale) {
       state: 'ready',
       has_audio: false,
       audio_bytes: null,
+      audio_duration_ms: null,
     })
   }
   add(

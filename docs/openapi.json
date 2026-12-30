@@ -46,6 +46,9 @@
       },
       "Account": {
         "properties": {
+          "ai_quota": {
+            "$ref": "#/components/schemas/QuotaView"
+          },
           "email": {
             "anyOf": [
               {
@@ -93,7 +96,8 @@
           "email",
           "is_admin",
           "locale",
-          "google_linked"
+          "google_linked",
+          "ai_quota"
         ],
         "title": "Account",
         "type": "object"
@@ -289,6 +293,17 @@
             ],
             "title": "Audio Bytes"
           },
+          "audio_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Duration Ms"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -354,6 +369,7 @@
           "transcript",
           "has_audio",
           "audio_bytes",
+          "audio_duration_ms",
           "state",
           "error"
         ],
@@ -1030,6 +1046,126 @@
         "title": "Profile",
         "type": "object"
       },
+      "QuotaLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "classification_limit_usd": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification Limit Usd"
+          },
+          "transcription_limit_minutes": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transcription Limit Minutes"
+          }
+        },
+        "required": [
+          "classification_limit_usd",
+          "transcription_limit_minutes"
+        ],
+        "title": "QuotaLimits",
+        "type": "object"
+      },
+      "QuotaView": {
+        "additionalProperties": false,
+        "properties": {
+          "classification_limit_usd": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Classification Limit Usd"
+          },
+          "classification_paused": {
+            "title": "Classification Paused",
+            "type": "boolean"
+          },
+          "classification_usd": {
+            "title": "Classification Usd",
+            "type": "string"
+          },
+          "cost_partial": {
+            "title": "Cost Partial",
+            "type": "boolean"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "resets_on": {
+            "format": "date",
+            "title": "Resets On",
+            "type": "string"
+          },
+          "tokens_partial": {
+            "title": "Tokens Partial",
+            "type": "boolean"
+          },
+          "transcription_limit_minutes": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transcription Limit Minutes"
+          },
+          "transcription_ms": {
+            "title": "Transcription Ms",
+            "type": "integer"
+          },
+          "transcription_partial": {
+            "title": "Transcription Partial",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "classification_limit_usd",
+          "transcription_limit_minutes",
+          "resets_on",
+          "classification_usd",
+          "input_tokens",
+          "output_tokens",
+          "transcription_ms",
+          "cost_partial",
+          "tokens_partial",
+          "transcription_partial",
+          "classification_paused"
+        ],
+        "title": "QuotaView",
+        "type": "object"
+      },
       "SavedView": {
         "additionalProperties": false,
         "properties": {
@@ -1440,6 +1576,94 @@
           }
         },
         "summary": "Create Account"
+      }
+    },
+    "/api/admin/users/{user_id}/ai-quota": {
+      "put": {
+        "operationId": "set_quota_api_admin_users__user_id__ai_quota_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaLimits"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Set Quota"
+      }
+    },
+    "/api/admin/users/{user_id}/ai-quota/resume": {
+      "post": {
+        "operationId": "resume_classification_api_admin_users__user_id__ai_quota_resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Resume Classification"
       }
     },
     "/api/auth/accept": {

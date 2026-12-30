@@ -12,6 +12,8 @@ export type Column = Models['Column']
 export type Kind = Note['kind']
 export type Locale = Account['locale']
 
+export const sessionQuery = { queryKey: ['session'], queryFn: () => api<Status>('/auth/status') }
+
 export function clientId() {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
   // LAN HTTP origins can upload files and text but lack the secure-context UUID API.
