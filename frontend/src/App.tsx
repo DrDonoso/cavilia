@@ -349,9 +349,9 @@ function Shell({
         <main className="content" ref={content}>
           <Alert error={loadError || (inbox && startGuide.error ? 'guide_unavailable' : null)} />
           <Routes>
-            <Route path="/" element={<Library mode="inbox" />} />
-            <Route path="/notes" element={<Library mode="all" />} />
-            <Route path="/archive" element={<Library mode="archive" />} />
+            <Route path="/" element={<Library key="inbox" mode="inbox" />} />
+            <Route path="/notes" element={<Library key="all" mode="all" />} />
+            <Route path="/archive" element={<Library key="archive" mode="archive" />} />
             <Route path="/originals" element={<Originals />} />
             <Route path="/settings" element={<Settings onReplay={replayGuide} />} />
             {user.is_admin && <Route path="/admin" element={<Administration />} />}

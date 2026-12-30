@@ -404,9 +404,19 @@ test('filtrar, ordenar y guardar vista caben en una pantalla estrecha', async ({
   await page.getByRole('combobox', { name: 'Dirección' }).selectOption('asc')
   await expect(page.locator('.note-row strong').first()).toHaveText('Ajustar la paleta de la colección')
   await filter.tap()
-  await expect(page.getByRole('dialog', { name: 'Filtrar' })).toBeInViewport({ ratio: 1 })
-  await page.getByRole('combobox', { name: 'Tipo' }).selectOption('improvement')
-  await page.getByRole('combobox', { name: 'Etiqueta' }).selectOption('color')
+  const panel = page.getByRole('dialog', { name: 'Filtrar' })
+  await expect(panel).toBeInViewport({ ratio: 1 })
+  await panel.getByText('Estado', { exact: true }).tap()
+  await panel.getByRole('checkbox', { name: 'Pendiente' }).tap()
+  await panel.getByRole('checkbox', { name: 'En curso' }).tap()
+  await panel.getByText('Tipo', { exact: true }).tap()
+  await panel.getByRole('button', { name: 'Excluir' }).tap()
+  await panel.getByRole('checkbox', { name: 'Error' }).tap()
+  await panel.getByRole('checkbox', { name: 'Recordatorio' }).tap()
+  await panel.getByText('Etiquetas', { exact: true }).tap()
+  await panel.getByRole('checkbox', { name: '#papel' }).tap()
+  await panel.getByRole('checkbox', { name: '#diseño' }).tap()
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   // A keyboard or assistive click can arrive without a pointer press or a focus change.
   await sort.dispatchEvent('click')
   await expect(page.getByRole('dialog', { name: 'Filtrar' })).toBeHidden()
@@ -414,9 +424,12 @@ test('filtrar, ordenar y guardar vista caben en una pantalla estrecha', async ({
   await page.getByRole('button', { name: 'Guardar vista' }).tap()
   await expect(page.getByRole('button', { name: 'Borrar vista guardada' })).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(filter.getByText('2')).toBeInViewport({ ratio: 1 })
+  await expect(filter.getByText('3')).toBeInViewport({ ratio: 1 })
   await expect(sort.getByText('1')).toBeInViewport({ ratio: 1 })
-  await expect(page.locator('.note-row strong')).toHaveText(['Ajustar la paleta de la colección'])
+  await expect(page.locator('.note-row strong')).toHaveText([
+    'Ajustar la paleta de la colección',
+    'Pedir muestras de papel',
+  ])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 

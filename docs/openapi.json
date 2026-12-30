@@ -1187,6 +1187,15 @@
             "title": "Board",
             "type": "boolean"
           },
+          "column_ids": {
+            "items": {
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Column Ids",
+            "type": "array"
+          },
           "direction": {
             "enum": [
               "asc",
@@ -1195,23 +1204,27 @@
             "title": "Direction",
             "type": "string"
           },
-          "kind": {
-            "anyOf": [
-              {
-                "enum": [
-                  "idea",
-                  "task",
-                  "improvement",
-                  "bug",
-                  "reminder"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+          "kind_mode": {
+            "enum": [
+              "include",
+              "exclude"
             ],
-            "title": "Kind"
+            "title": "Kind Mode",
+            "type": "string"
+          },
+          "kinds": {
+            "items": {
+              "enum": [
+                "idea",
+                "task",
+                "improvement",
+                "bug",
+                "reminder"
+              ],
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
           },
           "sort_by": {
             "enum": [
@@ -1227,26 +1240,24 @@
             "title": "Sort By",
             "type": "string"
           },
-          "tag": {
-            "anyOf": [
-              {
-                "maxLength": 60,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tag"
+          "tags": {
+            "items": {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           }
         },
         "required": [
           "board",
           "sort_by",
           "direction",
-          "kind",
-          "tag"
+          "kinds",
+          "kind_mode",
+          "tags",
+          "column_ids"
         ],
         "title": "SavedView",
         "type": "object"

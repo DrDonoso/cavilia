@@ -13,6 +13,7 @@ import {
   BookmarkCheck,
   Bug,
   Check,
+  ChevronDown,
   CircleDashed,
   CirclePlus,
   Columns3,
@@ -38,6 +39,7 @@ import {
   api,
   type Backlog,
   type CardMove,
+  type Column,
   type Kind,
   type Models,
   type Note,
@@ -49,7 +51,15 @@ import { CaptureBox, CaptureRow, OriginalContent } from './Capture'
 import { ActionMenu, useContextMenu } from './ContextMenu'
 import type { DragPress } from './drag'
 import { columnName, useLocale } from './locale'
-import { columnCards, defaultView, placeCard, sortNotes } from './noteOrder'
+import {
+  columnCards,
+  defaultView,
+  filterNotes,
+  placeCard,
+  pruneViewColumns,
+  sameView,
+  sortNotes,
+} from './noteOrder'
 import { SwipeRow, type RowAction } from './SwipeRow'
 import { Alert, CheckRow, ConfirmDelete, Dialog, useAction } from './ui'
 import { useWorkspace, type EditorTarget } from './workspace'
@@ -57,12 +67,6 @@ import { useWorkspace, type EditorTarget } from './workspace'
 const kindIcons = { idea: Lightbulb, task: SquareCheck, improvement: ArrowUpRight, bug: Bug, reminder: Bell }
 const kinds = Object.keys(kindIcons) as Kind[]
 type Mode = 'inbox' | 'all' | 'archive' | 'backlog'
-
-function matches(note: Note, query: string) {
-  return [note.title, note.content, ...note.tags.map((tag) => `#${tag}`)].some((value) =>
-    value.toLowerCase().includes(query.trim().toLowerCase()),
-  )
-}
 
 function fields(note: Note): Models['NoteInput'] {
   const { title, content, kind, tags, backlog_id, column_id, archived } = note
@@ -182,23 +186,57 @@ function ViewMenu({
 
 type ViewOptions = { view: SavedView; change: (view: SavedView) => void }
 
+function toggleValue<T>(selected: T[], value: T) {
+  return selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]
+}
+
+function FilterGroup({
+  label,
+  summary,
+  children,
+}: {
+  label: string
+  summary: string
+  children: ReactNode
+}) {
+  return (
+    <details className="filter-group" name="note-filters">
+      <summary>
+        <span>{label}</span>
+        <span className="clip" title={summary}>
+          {summary}
+        </span>
+        <ChevronDown size={15} />
+      </summary>
+      <div className="filter-choices" role="group" aria-label={label}>
+        {children}
+      </div>
+    </details>
+  )
+}
+
 function FilterOptions({
   view,
   change,
   notes,
   query,
   search,
-  showLabels,
+  columns,
 }: ViewOptions & {
   notes: Note[]
   query: string
   search: (query: string) => void
-  showLabels: boolean
+  columns?: Column[]
 }) {
-  const { t } = useLocale()
-  const { kind, tag } = view
-  const tags = new Set(notes.flatMap((n) => n.tags))
-  if (tag) tags.add(tag)
+  const { t, locale } = useLocale()
+  const anyOf = new Intl.ListFormat(locale, { type: 'disjunction' })
+  const tags = new Set([...view.tags, ...notes.flatMap((n) => n.tags)])
+  const statuses = columns?.filter((c) => view.column_ids.includes(c.id)).map((c) => columnName(c, t))
+  const selectedKinds = view.kinds.map((kind) => t.kinds[kind])
+  const kindSummary =
+    view.kind_mode === 'include'
+      ? anyOf.format(selectedKinds)
+      : t.library.exceptTypes(new Intl.ListFormat(locale).format(selectedKinds))
   return (
     <>
       <input
@@ -208,36 +246,65 @@ function FilterOptions({
         aria-label={t.library.search}
         onChange={(e) => search(e.target.value)}
       />
-      <label>
-        {showLabels && t.note.type}
-        <select
-          aria-label={t.note.type}
-          value={kind ?? ''}
-          onChange={(e) => change({ ...view, kind: kinds.find((k) => k === e.target.value) ?? null })}
+      <div className="filter-groups">
+        {columns && (
+          <FilterGroup
+            label={t.note.status}
+            summary={statuses?.length ? anyOf.format(statuses) : t.library.allStatuses}
+          >
+            {columns.map((column, i) => (
+              <CheckRow
+                key={column.id}
+                value={view.column_ids.includes(column.id)}
+                onChange={() => change({ ...view, column_ids: toggleValue(view.column_ids, column.id) })}
+              >
+                <span className={laneClass(i)}>{columnName(column, t)}</span>
+              </CheckRow>
+            ))}
+          </FilterGroup>
+        )}
+        <FilterGroup label={t.note.type} summary={view.kinds.length ? kindSummary : t.library.allTypes}>
+          <div className="filter-mode">
+            {(['include', 'exclude'] as const).map((mode) => (
+              <button
+                key={mode}
+                aria-pressed={view.kind_mode === mode}
+                onClick={() => change({ ...view, kind_mode: mode })}
+              >
+                {t.library[mode]}
+              </button>
+            ))}
+          </div>
+          {kinds.map((kind) => {
+            const Icon = kindIcons[kind]
+            return (
+              <CheckRow
+                key={kind}
+                value={view.kinds.includes(kind)}
+                onChange={() => change({ ...view, kinds: toggleValue(view.kinds, kind) })}
+              >
+                <Icon size={15} />
+                {t.kinds[kind]}
+              </CheckRow>
+            )
+          })}
+        </FilterGroup>
+        <FilterGroup
+          label={t.note.tags}
+          summary={anyOf.format(view.tags.map((tag) => `#${tag}`)) || t.library.allTags}
         >
-          <option value="">{t.library.allTypes}</option>
-          {kinds.map((k) => (
-            <option key={k} value={k}>
-              {t.kinds[k]}
-            </option>
+          <small>{tags.size ? t.library.anyTag : t.library.noTags}</small>
+          {[...tags].sort().map((tag) => (
+            <CheckRow
+              key={tag}
+              value={view.tags.includes(tag)}
+              onChange={() => change({ ...view, tags: toggleValue(view.tags, tag) })}
+            >
+              #{tag}
+            </CheckRow>
           ))}
-        </select>
-      </label>
-      <label>
-        {showLabels && t.library.tag}
-        <select
-          aria-label={t.library.tag}
-          value={tag ?? ''}
-          onChange={(e) => change({ ...view, tag: e.target.value || null })}
-        >
-          <option value="">{t.library.allTags}</option>
-          {[...tags].sort().map((item) => (
-            <option key={item} value={item}>
-              #{item}
-            </option>
-          ))}
-        </select>
-      </label>
+        </FilterGroup>
+      </div>
     </>
   )
 }
@@ -290,20 +357,18 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
   const leaveAction = useAction()
   const [leavingId, setLeavingId] = useState<number | null>(null)
   const saved = backlog?.saved_view
+  const columns = backlog?.columns
   const [draft, setView] = useState<SavedView | null>(null)
+  useLayoutEffect(() => {
+    if (columns) setView((current) => current && pruneViewColumns(current, columns))
+  }, [columns])
   const view = draft ?? saved ?? defaultView
-  const { board, kind, tag, sort_by, direction } = view
+  const { board, sort_by, direction } = view
   const sorted = sort_by !== defaultView.sort_by || direction !== defaultView.direction
-  const unchanged =
-    saved?.board === board &&
-    saved.kind === kind &&
-    saved.tag === tag &&
-    saved.sort_by === sort_by &&
-    saved.direction === direction
+  const unchanged = Boolean(saved && sameView(view, saved))
   const saveLabel = unchanged ? t.library.savedView : t.library.saveView
   const viewAction = useAction()
   const [deletingView, confirmDeleteView] = useState(false)
-  const [inlineFilters, setInlineFilters] = useState(false)
   const [query, setQuery] = useState('')
   const inbox = mode === 'inbox'
   const leaving = Boolean(backlog && leavingId === backlog.id)
@@ -319,12 +384,10 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
     if (inbox) return !n.reviewed
     return !backlog || n.backlog_id === backlog.id
   })
-  const matching = relevant.filter(
-    (n) => (!kind || n.kind === kind) && (!tag || n.tags.includes(tag)) && matches(n, query),
-  )
+  const matching = filterNotes(relevant, query, view)
   const visible = backlog && !board && sorted ? sortNotes(matching, view, backlog.columns, locale) : matching
   const raw =
-    inbox && !kind && !tag
+    inbox && !view.kinds.length && !view.tags.length
       ? captures.filter(
           (c) =>
             c.state !== 'ready' &&
@@ -333,26 +396,20 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
               .includes(query.trim().toLowerCase()),
         )
       : []
-  const filterCount = [kind, tag, query.trim()].filter(Boolean).length
+  const groups = [view.column_ids, view.kinds, view.tags, query.trim()]
+  const filterCount = groups.filter((group) => group.length > 0).length
   const filtered = filterCount > 0
-  const filterFields = (
-    <FilterOptions
-      view={view}
-      change={setView}
-      notes={relevant}
-      query={query}
-      search={setQuery}
-      showLabels={Boolean(backlog)}
-    />
-  )
   function clear() {
-    setView({ ...view, kind: null, tag: null })
+    setView({ ...defaultView, board, sort_by, direction })
     setQuery('')
   }
   function saveView(space: Backlog, next: SavedView | null) {
     void viewAction.run(async () => {
-      await api(`/backlogs/${space.id}/view`, next ? 'PUT' : 'DELETE', next ?? undefined)
-      await refresh()
+      try {
+        await api(`/backlogs/${space.id}/view`, next ? 'PUT' : 'DELETE', next ?? undefined)
+      } finally {
+        await refresh()
+      }
       if (!next) {
         confirmDeleteView(false)
         setQuery('')
@@ -431,27 +488,22 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
           </h2>
         )}
         <div className={backlog ? 'actions view-tools' : 'actions'}>
-          {backlog ? (
-            <ViewMenu
-              label={t.library.filter}
-              icon={<ListFilter />}
-              count={filterCount}
-              resetLabel={t.library.clearFilters}
-              onReset={clear}
-            >
-              {filterFields}
-            </ViewMenu>
-          ) : (
-            <button
-              className={`quiet small ${filtered ? 'selected' : ''}`}
-              aria-label={t.library.filter}
-              aria-expanded={inlineFilters}
-              onClick={() => setInlineFilters(!inlineFilters)}
-            >
-              <ListFilter />
-              <span className="desktop">{t.library.filter}</span>
-            </button>
-          )}
+          <ViewMenu
+            label={t.library.filter}
+            icon={<ListFilter />}
+            count={filterCount}
+            resetLabel={t.library.clearFilters}
+            onReset={clear}
+          >
+            <FilterOptions
+              view={view}
+              change={setView}
+              notes={relevant}
+              query={query}
+              search={setQuery}
+              columns={columns}
+            />
+          </ViewMenu>
           {backlog && !board && (
             <ViewMenu
               label={t.library.sort}
@@ -515,18 +567,8 @@ export function Library({ mode, backlog }: { mode: Mode; backlog?: Backlog }) {
       ) : (
         <Alert error={viewAction.error} />
       )}
-      {!backlog && inlineFilters && (
-        <div className="filters">
-          {filterFields}
-          {filtered && (
-            <button className="icon" onClick={clear} aria-label={t.library.clearFilters}>
-              <X />
-            </button>
-          )}
-        </div>
-      )}
       {board && backlog ? (
-        <Board backlog={backlog} notes={visible} />
+        <Board backlog={backlog} notes={visible} columnIds={view.column_ids} />
       ) : (
         <>
           {raw.map((source) => (
@@ -841,7 +883,7 @@ function NoteCard({
   )
 }
 
-function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
+function Board({ backlog, notes, columnIds }: { backlog: Backlog; notes: Note[]; columnIds: string[] }) {
   const { t } = useLocale()
   const { openNote, openBacklog, refresh, notes: allNotes } = useWorkspace()
   const canEdit = backlog.role !== 'reader'
@@ -881,6 +923,7 @@ function Board({ backlog, notes }: { backlog: Backlog; notes: Note[] }) {
       <Alert error={action.error} />
       <div className={`board${drag ? ' dragging' : ''}`} {...dragProps} aria-busy={action.pending}>
         {backlog.columns.map((column, i) => {
+          if (columnIds.length && !columnIds.includes(column.id)) return null
           const over = drag?.target?.column_id === column.id ? drag.target : null
           let items = columnCards(notes, column.id)
           if (pending && pendingCard) {
@@ -1189,7 +1232,7 @@ export function SearchDialog({ close }: { close: () => void }) {
   const { notes, backlogs, captures } = useWorkspace()
   const { t } = useLocale()
   const [query, search] = useState('')
-  const results = notes.filter((n) => matches(n, query)).slice(0, 20)
+  const results = filterNotes(notes, query).slice(0, 20)
   const spaces = backlogs.filter((b) => b.title.toLowerCase().includes(query.trim().toLowerCase()))
   const originals = query.trim()
     ? captures.filter((c) => (c.text || c.transcript)?.toLowerCase().includes(query.trim().toLowerCase()))

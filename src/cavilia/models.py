@@ -21,6 +21,7 @@ Locale = Literal["en", "es", "de", "fr"]
 MemberRole = Literal["editor", "reader"]
 Role = Literal["owner", "editor", "reader"]
 Kind = Literal["idea", "task", "improvement", "bug", "reminder"]
+KindMode = Literal["include", "exclude"]
 SortField = Literal[
     "created_at", "updated_at", "title", "kind", "column_id", "tags", "reviewed", "content"
 ]
@@ -141,8 +142,10 @@ class BacklogPreference(Base):
     board: Mapped[bool]
     sort_by: Mapped[SortField] = mapped_column(String)
     direction: Mapped[SortDirection] = mapped_column(String)
-    kind: Mapped[Kind | None] = mapped_column(String)
-    tag: Mapped[str | None]
+    kinds: Mapped[list[Kind]] = mapped_column(JSON)
+    kind_mode: Mapped[KindMode] = mapped_column(String)
+    tags: Mapped[list[str]] = mapped_column(JSON)
+    column_ids: Mapped[list[str]] = mapped_column(JSON)
 
 
 class Capture(Base):

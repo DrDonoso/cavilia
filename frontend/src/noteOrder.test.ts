@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Note, SavedView } from './api/client'
 import { sample } from './demo/sample'
-import { defaultView, sortNotes } from './noteOrder'
+import { defaultView, filterNotes, sameView, sortNotes } from './noteOrder'
 
 const columns = [
   { id: 'z', name: 'Pendiente' },
@@ -31,6 +31,45 @@ const second: Note = {
   column_id: 'a',
   reviewed: true,
 }
+
+describe('note filters', () => {
+  const notes: Note[] = [
+    first,
+    second,
+    { ...first, id: 3, kind: 'bug' },
+    { ...second, id: 4, kind: 'reminder' },
+    { ...first, id: 5, column_id: 'done' },
+    { ...first, id: 6, tags: [] },
+    { ...second, id: 7, tags: ['papelera'] },
+  ]
+  const view: SavedView = {
+    ...defaultView,
+    column_ids: ['a', 'z'],
+    kinds: ['bug', 'reminder'],
+    kind_mode: 'exclude',
+    tags: ['azul', 'papel', 'tinta'],
+  }
+
+  it('matches any status and any exact tag, then applies type mode and text together', () => {
+    expect(filterNotes(notes, '', view)).toEqual([first, second])
+    expect(filterNotes(notes, ' #AZUL ', view)).toEqual([first])
+    const included = filterNotes(notes, '', { ...view, kind_mode: 'include' })
+    expect(included.map((n) => n.id)).toEqual([3, 4])
+    expect(filterNotes(notes, ' ', { ...defaultView, kind_mode: 'exclude' })).toEqual(notes)
+  })
+
+  it('compares selections independently of click order but distinguishes an active exclusion', () => {
+    const reordered = {
+      ...view,
+      tags: [...view.tags].reverse(),
+      kinds: [...view.kinds].reverse(),
+      column_ids: ['z', 'a'],
+    }
+    expect(sameView(view, reordered)).toBe(true)
+    expect(sameView(view, { ...reordered, kind_mode: 'include' })).toBe(false)
+    expect(sameView(view, { ...reordered, column_ids: ['z', 'done'] })).toBe(false)
+  })
+})
 
 describe('backlog list order', () => {
   const cases: [SavedView['sort_by'], number[]][] = [

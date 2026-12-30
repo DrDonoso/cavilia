@@ -13,6 +13,7 @@ from cavilia.models import (
     BacklogPreference,
     Column,
     Kind,
+    KindMode,
     Member,
     MemberRole,
     Note,
@@ -24,6 +25,7 @@ from cavilia.models import (
 
 router = APIRouter(prefix="/backlogs")
 Color = Literal["iris", "fern", "ochre", "rose", "blue", "stone"]
+ColumnId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 
 
 class BacklogInput(BaseModel):
@@ -41,10 +43,19 @@ class SavedView(BaseModel):
     board: bool
     sort_by: SortField
     direction: SortDirection
-    kind: Kind | None
-    tag: (
-        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)] | None
-    )
+    kinds: list[Kind]
+    kind_mode: KindMode
+    tags: list[
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    ]
+    column_ids: list[ColumnId] = Field(max_length=50)
+
+    @model_validator(mode="after")
+    def distinct_filters(self) -> "SavedView":
+        for values in (self.kinds, self.tags, self.column_ids):
+            if len(set(values)) != len(values):
+                raise ValueError("Duplicate filter value")
+        return self
 
 
 class BacklogView(BaseModel):
@@ -72,7 +83,7 @@ class Collaborator(BaseModel):
 
 
 class ColumnInput(BaseModel):
-    id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    id: ColumnId
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=64)]
 
 
@@ -169,15 +180,20 @@ async def order_backlogs(data: BacklogOrder, db: DB, user: Current) -> None:
     await db.commit()
 
 
-async def require_visible(db: AsyncSession, user_id: int, backlog_id: int) -> None:
-    query = accessible(user_id).where(Backlog.id == backlog_id).with_only_columns(Backlog.id)
-    if await db.scalar(query) is None:
+async def require_visible(db: AsyncSession, user_id: int, backlog_id: int) -> Backlog:
+    # Serialize preference changes with column removal, including views saved by readers.
+    query = accessible(user_id).where(Backlog.id == backlog_id).with_for_update(of=Backlog)
+    backlog = await db.scalar(query)
+    if backlog is None:
         raise HTTPException(404, "not_found")
+    return backlog
 
 
 @router.put("/{backlog_id}/view", status_code=204)
 async def save_view(backlog_id: int, data: SavedView, db: DB, user: Current) -> None:
-    await require_visible(db, user.id, backlog_id)
+    backlog = await require_visible(db, user.id, backlog_id)
+    if not set(data.column_ids).issubset(c["id"] for c in backlog.columns):
+        raise HTTPException(409, "invalid_column")
     values = data.model_dump()
     stmt = insert(BacklogPreference).values(user_id=user.id, backlog_id=backlog_id, **values)
     await db.execute(
@@ -219,6 +235,11 @@ async def edit_columns(backlog_id: int, data: BoardInput, db: DB, user: Current)
             )
         elif await db.scalar(select(exists().where(affected))):
             raise HTTPException(409, "column_in_use")
+        preferences = await db.scalars(
+            select(BacklogPreference).where(BacklogPreference.backlog_id == backlog_id)
+        )
+        for preference in preferences:
+            preference.column_ids = [cid for cid in preference.column_ids if cid not in removed]
     backlog.columns = [{"id": c.id, "name": c.name} for c in data.columns]
     await db.commit()
     return view(backlog, "owner", await db.get(BacklogPreference, (user.id, backlog_id)))
