@@ -572,38 +572,80 @@ test('dragging a shared backlog previews the order and only saves on drop', asyn
   expect(writes).toBe(1)
 })
 
-test('right-click edits a backlog in place without changing its description or the current view', async ({
-  page,
-}) => {
+test('backlog actions open full details or members without changing the current view', async ({ page }) => {
   await page.goto('/b/1')
   const home = page.getByRole('link', { name: 'Home', exact: true })
-  await home.click({ button: 'right' })
-  const menu = page.getByRole('dialog', { name: 'Edit Home' })
-  const name = menu.getByRole('textbox', { name: 'Backlog name' })
+  await home.hover()
+  await page.getByRole('button', { name: 'Actions for Home' }).click()
+  const menu = page.getByRole('dialog', { name: 'Actions for Home' })
+  await expect(menu.getByRole('button')).toHaveText(['Edit', 'Share', 'Delete'])
+  await page.mouse.move(0, 0)
+  await expect(page.locator('nav .backlog-options[aria-expanded=true]')).toBeVisible()
+  await expect(menu.getByRole('button', { name: 'Delete' })).toHaveCSS('color', 'rgb(184, 55, 55)')
+  await menu.getByRole('button', { name: 'Edit' }).click()
+  const details = page.getByRole('dialog', { name: 'Home', exact: true })
+  const name = details.getByRole('textbox', { name: 'Backlog name' })
   await expect(name).toBeFocused()
   await expect(name).toHaveValue('Home')
-  await expect(menu.getByRole('button', { name: 'Green' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(details.getByRole('button', { name: 'Green' })).toHaveAttribute('aria-pressed', 'true')
   await name.fill('  Garden  ')
-  await menu.getByRole('button', { name: 'Blue' }).click()
-  await menu.getByRole('button', { name: 'Save' }).click()
+  await details.getByRole('button', { name: 'Blue' }).click()
+  const description = details.getByRole('textbox', { name: /Description/ })
+  await expect(description).toHaveValue('Repairs, shopping and small home improvements.')
+  await description.fill('Seedlings and tools.')
+  await details.getByRole('button', { name: 'Save' }).click()
   const garden = page.getByRole('link', { name: 'Garden', exact: true })
   await expect(garden).toHaveAttribute('aria-current', 'page')
   await expect(garden.locator('.space-dot')).toHaveClass(/blue/)
   await expect(page.getByRole('heading', { name: 'Garden' })).toBeVisible()
-  await expect(page.getByText('Repairs, shopping and small home improvements.')).toBeVisible()
+  await expect(page.getByText('Seedlings and tools.')).toBeVisible()
 
   const studio = page.getByRole('link', { name: /Design studio/ })
   await studio.click({ button: 'right' })
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByRole('textbox', { name: 'Backlog name' }).fill('Discard me')
   await page.keyboard.press('Escape')
   await expect(studio).toBeVisible()
   await studio.press('Shift+F10')
-  await expect(page.getByRole('textbox', { name: 'Backlog name' })).toHaveValue('Design studio')
+  await expect(page.getByRole('dialog', { name: 'Actions for Design studio' })).toBeVisible()
   await page.mouse.click(5, 5)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('link', { name: /Weekend trips/ }).click({ button: 'right' })
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  const search = page.getByRole('dialog', { name: 'Search' })
+  await search.getByRole('link', { name: /Design studio/ }).hover()
+  await search.getByRole('button', { name: 'Actions for Design studio' }).click()
+  await page.getByRole('dialog', { name: 'Actions for Design studio' }).getByText('Share').click()
+  await expect(page.getByRole('dialog', { name: 'Design studio' })).toContainText('Sam Mora')
   await expect(page).toHaveURL(/\/b\/1$/)
+})
+
+test('deleting the open backlog requires confirmation and returns private notes to the inbox', async ({
+  page,
+}) => {
+  await page.goto('/b/2')
+  const link = page.getByRole('link', { name: /Design studio/ })
+  const confirm = page.getByRole('dialog', { name: 'Delete backlog' })
+  let deletes = 0
+  page.on('request', (request) => {
+    if (request.method() === 'DELETE' && request.url().endsWith('/api/backlogs/2')) deletes++
+  })
+  for (const decision of ['Cancel', 'Delete backlog']) {
+    await link.click({ button: 'right' })
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(confirm).toContainText('Design studio')
+    await expect(confirm).toContainText('private inbox')
+    expect(deletes).toBe(0)
+    await confirm.getByRole('button', { name: decision }).click()
+    await expect(confirm).toHaveCount(0)
+  }
+  await expect(page).toHaveURL('/')
+  await expect(link).toHaveCount(0)
+  expect(deletes).toBe(1)
+  for (const title of ['Illustrated neighborhood map', 'Try natural inks for the covers']) {
+    await expect(page.locator('.note-row').filter({ hasText: title })).toContainText('Unassigned')
+  }
 })
 
 test('reviewing a suggested shared note needs confirmation and does not change its source', async ({

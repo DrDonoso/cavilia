@@ -15,6 +15,11 @@ export const en = {
     startupFailed: 'Unable to start Cavilia. Use HTTPS or localhost.',
     backlog: 'Backlog',
   },
+  refresh: {
+    pull: 'Pull down to refresh',
+    release: 'Release to refresh',
+    updating: 'Refreshing…',
+  },
   capture: {
     quick: 'Quick capture',
     open: 'Capture',
@@ -73,9 +78,14 @@ export const en = {
   backlog: {
     new: 'New backlog',
     create: 'Create backlog',
-    edit: (title: string) => `Edit ${title}`,
+    actions: (title: string) => `Actions for ${title}`,
+    edit: 'Edit',
+    delete: 'Delete',
+    deleteTitle: 'Delete backlog',
+    deleteWarning:
+      'This permanently deletes the backlog for everyone. Active notes return to each author’s private inbox. Archived notes stay in their private archive. Originals are kept.',
+    deleted: 'Backlog deleted',
     shared: 'Shared',
-    editAppearance: 'Edit name and color',
     details: 'Details',
     columns: 'Columns',
     members: 'Members',

@@ -5,6 +5,10 @@ type Anchor = { x: number; y: number } | 'sheet'
 export const holdDelay = 500
 export const holdTolerance = 10
 
+export function isMobileLayout() {
+  return matchMedia('(pointer: coarse), (max-width: 860px)').matches
+}
+
 export function useContextMenu(enabled = true) {
   const [anchor, setAnchor] = useState<Anchor | null>(null)
   const press = useRef<{ x: number; y: number; cancel: () => void } | null>(null)
@@ -12,8 +16,9 @@ export function useContextMenu(enabled = true) {
   useEffect(() => () => press.current?.cancel(), [enabled])
 
   function openBelow(element: HTMLElement) {
+    if (isMobileLayout()) return openSheet(element)
     const bounds = element.getBoundingClientRect()
-    setAnchor(matchMedia('(pointer: coarse)').matches ? 'sheet' : { x: bounds.left, y: bounds.bottom + 4 })
+    setAnchor({ x: bounds.left, y: bounds.bottom + 4 })
   }
 
   function openSheet(element: HTMLElement) {
@@ -87,7 +92,7 @@ type PanelProps = {
   children: ReactNode
 }
 
-export function ContextPanel(props: PanelProps) {
+export function ActionMenu(props: PanelProps) {
   const { anchor } = props.menu
   return anchor && <OpenPanel {...props} anchor={anchor} />
 }
@@ -99,7 +104,6 @@ function OpenPanel({ menu, label, children, anchor }: PanelProps & { anchor: Anc
     const dialog = ref.current
     if (!dialog) return
     dialog.showModal()
-    dialog.querySelector<HTMLInputElement>('input[name=title]')?.select()
     if (anchor === 'sheet') return () => dialog.close()
     const position = () => {
       dialog.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - dialog.offsetWidth - 8))}px`
@@ -133,15 +137,6 @@ function OpenPanel({ menu, label, children, anchor }: PanelProps & { anchor: Anc
         if (backdrop.current && event.target === event.currentTarget) menu.close()
       }}
     >
-      {children}
-    </dialog>,
-    document.body,
-  )
-}
-
-export function ActionMenu({ menu, label, children }: PanelProps) {
-  return (
-    <ContextPanel menu={menu} label={label}>
       <div
         className="context-actions"
         onClick={(event) => {
@@ -150,6 +145,7 @@ export function ActionMenu({ menu, label, children }: PanelProps) {
       >
         {children}
       </div>
-    </ContextPanel>
+    </dialog>,
+    document.body,
   )
 }

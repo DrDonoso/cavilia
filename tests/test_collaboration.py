@@ -2,6 +2,7 @@ import asyncio
 from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from conftest import browser, credentials
@@ -12,7 +13,7 @@ from sqlalchemy import update
 from cavilia import invitations, releases
 from cavilia.config import settings
 from cavilia.db import sessions
-from cavilia.models import Invitation, now
+from cavilia.models import Invitation, Note, now
 
 
 async def test_first_admin_is_atomic() -> None:
@@ -148,6 +149,80 @@ async def test_member_can_leave_shared_backlog_without_removing_others(
     assert (await admin.delete(f"{url}/{admin_id}")).status_code == 404
     assert (await admin.get("/api/backlogs")).json() == []
     assert (await member.get("/api/backlogs")).json()[0]["shared"] is True
+
+
+async def test_deleting_a_backlog_returns_notes_to_each_author(
+    admin: AsyncClient, member: AsyncClient
+) -> None:
+    bid = (await admin.post("/api/backlogs", json={"title": "Shared"})).json()["id"]
+    url = f"/api/backlogs/{bid}"
+    grant = {"username": "guest", "role": "editor", "confirm_share": True}
+    await admin.put(url + "/members", json=grant)
+    text = {"text": "Private original", "request_id": str(uuid4())}
+    source = (await member.post("/api/captures/text", json=text)).json()
+    fields = {"kind": "idea", "tags": ["tag"], "content": "Details", "confirm_share": True}
+    active = {
+        **fields,
+        "title": "Active",
+        "backlog_id": bid,
+        "capture_id": source["id"],
+    }
+    note = (await member.post("/api/notes", json=active)).json()
+    archived = {**fields, "title": "Archived", "backlog_id": bid, "archived": True}
+    saved = (await admin.post("/api/notes", json=archived)).json()
+    proposal = {**fields, "title": "Suggestion", "backlog_id": None}
+    suggested = (await admin.post("/api/notes", json=proposal)).json()
+    async with sessions.begin() as db:
+        await db.execute(update(Note).where(Note.id == note["id"]).values(board_position=1))
+        await db.execute(
+            update(Note).where(Note.id == suggested["id"]).values(suggested_backlog_id=bid)
+        )
+    assert (await member.delete(url)).status_code == 404
+    assert len((await member.get("/api/notes")).json()) == 2
+    assert (await admin.delete(url)).status_code == 204
+    assert (await admin.delete(url)).status_code == 404
+    assert (await member.get("/api/backlogs")).json() == []
+    assert (await admin.get("/api/backlogs")).json() == []
+    (private,) = (await member.get("/api/notes")).json()
+    assert private["id"] == note["id"] and private["content"] == active["content"]
+    assert private["backlog_id"] is private["column_id"] is private["board_position"] is None
+    assert not private["reviewed"] and not private["archived"]
+    assert private["capture_id"] == source["id"]
+    assert (await member.get("/api/captures")).json()[0]["text"] == text["text"]
+    owner_notes = {n["id"]: n for n in (await admin.get("/api/notes")).json()}
+    assert set(owner_notes) == {saved["id"], suggested["id"]}
+    assert owner_notes[suggested["id"]]["suggested_backlog_id"] is None
+    assert owner_notes[saved["id"]]["archived"] and owner_notes[saved["id"]]["backlog_id"] is None
+    assert (await admin.get("/api/captures")).json() == []
+
+
+async def test_deleting_a_backlog_keeps_other_invitation_grants(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "smtp_host", "mail.test")
+    monkeypatch.setattr(settings, "smtp_from", "admin@example.org")
+    sender = AsyncMock()
+    monkeypatch.setattr(invitations, "send_mail", sender)
+    first, second = [
+        (await admin.post("/api/backlogs", json={"title": title})).json()["id"]
+        for title in ("One", "Two")
+    ]
+    keep = {"backlog_id": second, "role": "reader"}
+    payload = {
+        "email": "new@example.org",
+        "locale": "en",
+        "grants": [{"backlog_id": first, "role": "editor"}, keep],
+        "confirm_share": True,
+    }
+    path = "/api/admin/invitations"
+    assert (await admin.post(path, json=payload)).status_code == 201
+    assert (await admin.delete(f"/api/backlogs/{first}")).status_code == 204
+    assert (await admin.get(path)).json()[0]["grants"] == [keep]
+    async with browser() as client:
+        data = {**credentials("new-user"), "token": sender.call_args.args[1]}
+        assert (await client.post("/api/auth/accept", json=data)).status_code == 201
+        (backlog,) = (await client.get("/api/backlogs")).json()
+        assert backlog["id"] == second and backlog["role"] == "reader"
 
 
 async def backlog_ids(client: AsyncClient) -> list[int]:

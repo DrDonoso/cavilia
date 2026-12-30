@@ -13,7 +13,7 @@ export function Settings({ onReplay }: { onReplay: () => void }) {
   const { locale, t } = useLocale()
   const { user, status, notify } = useWorkspace()
   const client = useQueryClient()
-  const session = useQuery({ ...sessionQuery, refetchOnMount: 'always', refetchInterval: 30_000 })
+  useQuery({ ...sessionQuery, refetchOnMount: 'always', refetchInterval: 30_000 })
   const action = useAction()
   const reset = new Date(user.ai_quota.resets_on).toLocaleDateString(locale, {
     dateStyle: 'long',
@@ -71,7 +71,7 @@ export function Settings({ onReplay }: { onReplay: () => void }) {
           )}
         </div>
       )}
-      <Alert error={session.isError ? 'offline' : action.error} />
+      <Alert error={action.error} />
       <h2>{t.settings.aiUsage}</h2>
       <p>{t.settings.reset(reset)}</p>
       <QuotaSummary quota={user.ai_quota} />

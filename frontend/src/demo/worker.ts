@@ -216,6 +216,29 @@ async function moveCard(request: Request, note: Note) {
   return ok()
 }
 
+function removeBacklog(space: Backlog) {
+  backlogs.splice(backlogs.indexOf(space), 1)
+  const deleting = space.role === 'owner'
+  if (deleting) {
+    members.delete(space.id)
+    for (const invite of invitations) {
+      invite.grants = invite.grants.filter((grant) => grant.backlog_id !== space.id)
+    }
+  }
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const note = notes[i]
+    if (note.suggested_backlog_id === space.id) note.suggested_backlog_id = null
+    if (note.backlog_id !== space.id) continue
+    if (deleting && note.author) {
+      note.backlog_id = null
+      note.column_id = null
+      note.board_position = null
+      note.reviewed = false
+    } else notes.splice(i, 1)
+  }
+  return ok()
+}
+
 async function backlogApi(request: Request, id: number, sub: string, target: string) {
   const space = backlogs.find((b) => b.id === id)
   if (request.method === 'GET' && !id) return HttpResponse.json(backlogs)
@@ -225,14 +248,13 @@ async function backlogApi(request: Request, id: number, sub: string, target: str
     backlogs.push(added)
     return HttpResponse.json(added)
   }
+  if (request.method === 'DELETE' && !sub) {
+    if (!space || space.role !== 'owner') return fail('not_found', 404)
+    return removeBacklog(space)
+  }
   if (request.method === 'DELETE' && sub === 'members' && space && space.role !== 'owner') {
     if (Number(target) !== user.id) return fail('forbidden')
-    backlogs.splice(backlogs.indexOf(space), 1)
-    for (let i = notes.length - 1; i >= 0; i--) {
-      if (notes[i].backlog_id === id) notes.splice(i, 1)
-      else if (notes[i].suggested_backlog_id === id) notes[i].suggested_backlog_id = null
-    }
-    return ok()
+    return removeBacklog(space)
   }
   if (space && sub === 'view') {
     if (request.method === 'DELETE') space.saved_view = null
