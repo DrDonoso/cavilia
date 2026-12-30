@@ -119,8 +119,16 @@ For a user-visible change add `frontend/src/whatsNew/notes/YYYY-MM-DD-short-slug
 
 Types are `new`, `improved` and `fixed`. Audiences are `all` and `admin`. The filename is the stable read identifier. Don't rename published entries. On first use, visible identifiers are recorded silently. Closing the updates dialog unions the displayed identifiers with those already read across devices.
 
-CI runs for pull requests to `main`, on demand and as a reusable workflow. Configure `DOCKER_USERNAME` and `DOCKER_PASSWORD` as repository Actions secrets. Use a Docker Hub access token with push access to `drdonoso/cavilia` for `DOCKER_PASSWORD`. A qualifying push to `main` or manual run on `main` runs CI before publishing `linux/amd64` and `linux/arm64` images. The publishing job is restricted to the upstream repository.
+CI runs for pull requests to `main`, on demand and as a reusable workflow. Its `application` job fails unless every other job succeeds, and it's the only check that `main` requires. Configure `DOCKER_USERNAME` and `DOCKER_PASSWORD` as repository Actions secrets. Use a Docker Hub access token with push access to `drdonoso/cavilia` for `DOCKER_PASSWORD`. A qualifying push to `main` or manual run on `main` runs CI before publishing `linux/amd64` and `linux/arm64` images. The publishing job is restricted to the upstream repository.
 
 Pull requests build and test only the amd64 image. Releases and manual CI runs also build and test arm64 on a native runner. Each architecture has its own GitHub Actions cache scope. The publishing job assembles both images from those tested layers instead of building them again.
 
 Tags are UTC `YYYYMMDD`, then `.02`, `.03` and so on. The identical tag is embedded in the image and used for the GitHub Release. `scripts/release.py` collects new English entries since the previous tag; GitHub adds generated change notes. Publishing does not update a server or deploy the Cloudflare demo.
+
+## Dependencies and security checks
+
+- **Dependabot** proposes updates every Monday, once a release is ten days old (the `node` and `python` images don't wait). Minor and patch updates are grouped, and each major update gets its own pull request. It doesn't track the versions in the workflows: when the `node`, `python` or `uv` image changes in the `Dockerfile`, update them in `ci.yml`, `docker-deploy.yml` and this guide. Upgrade PostgreSQL by hand, because a new major version can't open the existing data.
+- **Dependency review** fails a pull request that adds a dependency with a known vulnerability, moderate or worse, or under the GPL, LGPL, AGPL or SSPL.
+- **CodeQL** analyzes the Python code, the TypeScript code and the workflows on every pull request, on `main` and once a week. Results appear under **Security → Code scanning**.
+- **Lockfiles** must resolve from PyPI and `registry.npmjs.org`. CI rejects any other registry, such as a company mirror.
+- **Actions** are pinned to a commit, with the version in a comment. Dependabot updates both.
