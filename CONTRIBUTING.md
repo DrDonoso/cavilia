@@ -12,7 +12,7 @@ Thanks for your interest in Cavilia! Bug reports, fixes, translations and ideas 
 
 ## Setting up
 
-You need Python 3.13, [uv](https://docs.astral.sh/uv/), Node.js 24, FFmpeg (including `ffprobe`) and PostgreSQL 18.
+You need Python 3.13, [uv](https://docs.astral.sh/uv/), Node.js 26, FFmpeg (including `ffprobe`) and PostgreSQL 18.
 
 ```sh
 git clone https://github.com/<your-user>/cavilia.git
