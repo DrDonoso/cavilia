@@ -89,7 +89,6 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
   const [text, setText] = useState('')
   const [audio, setAudio] = useState<{ file: Blob; interrupted: boolean } | null>(null)
   const file = audio?.file
-  const [preview, setPreview] = useState('')
   const [recordedBytes, setRecordedBytes] = useState<number | null>(null)
   const recording = recordedBytes !== null
   const wakeLock = useScreenWakeLock(recording)
@@ -114,12 +113,6 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
     const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 500)
     return () => clearInterval(timer)
   }, [recording])
-  useEffect(() => {
-    if (!file) return
-    const url = URL.createObjectURL(file)
-    setPreview(url)
-    return () => URL.revokeObjectURL(url)
-  }, [file])
 
   function selectAudio(blob: Blob | null, interrupted = false) {
     requestId.current = ''
@@ -128,7 +121,6 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
       return
     }
     action.setError(null)
-    setPreview('')
     setAudio(blob ? { file: blob, interrupted } : null)
   }
   async function record() {
@@ -214,7 +206,6 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
     },
     file,
     interrupted: audio?.interrupted,
-    preview,
     selectAudio,
     elapsed,
     recording,
@@ -263,6 +254,16 @@ function AttachAudio({ draft, quick = false }: { draft: Draft; quick?: boolean }
   )
 }
 
+function AudioPreview({ file }: { file: Blob }) {
+  const player = useRef<HTMLAudioElement>(null)
+  useEffect(() => {
+    const url = URL.createObjectURL(file)
+    player.current!.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return <audio ref={player} controls />
+}
+
 function CaptureEditor({ draft, quick = false }: { draft: Draft; quick?: boolean }) {
   const { t } = useLocale()
   const { recording, elapsed, file, text, waiting, pending, error, send } = draft
@@ -286,7 +287,7 @@ function CaptureEditor({ draft, quick = false }: { draft: Draft; quick?: boolean
         </div>
       ) : file ? (
         <div className="record-preview">
-          <audio controls src={draft.preview || undefined} />
+          <AudioPreview file={file} />
           <button
             className="icon"
             onClick={() => draft.selectAudio(null)}
