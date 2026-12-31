@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     secret_key: str = ""
     audio_dir: Path = Path("data/audio")
     max_audio_mb: int = Field(default=25, ge=1)
+    max_transfer_mb: int = Field(default=1000, ge=1)
     app_version: str = "local"
 
     smtp_host: str = ""
@@ -97,6 +98,10 @@ class Settings(BaseSettings):
     @property
     def audio_limit(self) -> int:
         return self.max_audio_mb * 1_000_000
+
+    @property
+    def transfer_limit(self) -> int:
+        return self.max_transfer_mb * 1_000_000
 
     @property
     def smtp(self) -> ServiceState:

@@ -1,6 +1,36 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js'
 
 test.use({ locale: 'es-ES' })
+
+test('a narrow screen previews v1 locally and explains newer ZIP formats', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/settings')
+  const panel = page.getByRole('region', { name: 'Mis datos' })
+  await panel.getByRole('checkbox', { name: 'Incluir mis audios' }).uncheck()
+  await expect(panel).toContainText('Se omitirán los originales')
+  const file = panel.locator('input[type=file]')
+  async function preview(manifest: string) {
+    const zip = new ZipWriter(new BlobWriter(), { useWebWorkers: false })
+    await zip.add('manifest.json', new TextReader(manifest))
+    await file.setInputFiles({
+      name: 'cavilia.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from(await (await zip.close()).arrayBuffer()),
+    })
+  }
+  await preview(JSON.stringify({ format: 'cavilia', format_version: 2 }))
+  await expect(panel.getByRole('alert')).toContainText('Actualiza Cavilia')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await preview(readFileSync(new URL('../../tests/fixtures/transfer-v1.json', import.meta.url), 'utf8'))
+  const dialog = page.getByRole('dialog', { name: 'Revisar importación' })
+  await expect(dialog.locator('dd')).toHaveText(['1', '2', '1', '0'])
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await dialog.getByRole('button', { name: 'Importar copias' }).tap()
+  await expect(page.getByRole('status')).toContainText('copias privadas')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
 
 test.describe('Navegador en alemán', () => {
   test.use({ locale: 'de-AT' })

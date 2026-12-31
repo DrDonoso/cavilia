@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, useMatch, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Check, Ellipsis, Pencil, Plus, Trash2, UsersRound, X } from 'lucide-react'
-import { api, clientId, type Backlog, type Column, type Models } from './api/client'
+import { api, backlogColors, clientId, type Backlog, type Column, type Models } from './api/client'
 import { useBacklogDrag } from './backlogDrag'
 import { ActionMenu, isMobileLayout, useContextMenu } from './ContextMenu'
 import type { DragPress } from './drag'
@@ -12,7 +12,6 @@ import { useWorkspace } from './workspace'
 
 const tabs = ['details', 'columns', 'members'] as const
 type Tab = (typeof tabs)[number]
-const colors = ['iris', 'fern', 'ochre', 'rose', 'blue', 'stone'] as const
 
 function moved<T>(items: T[], from: number, to: number) {
   const copy = [...items]
@@ -240,7 +239,7 @@ function Details({ backlog, close }: { backlog?: Backlog; close: () => void }) {
         />
       </label>
       <div className="actions" role="group" aria-label={t.backlog.color}>
-        {colors.map((c) => (
+        {backlogColors.map((c) => (
           <button
             key={c}
             type="button"

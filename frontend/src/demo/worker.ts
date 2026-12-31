@@ -1,6 +1,15 @@
 import { delay, http, HttpResponse } from 'msw'
 import { setupWorker } from 'msw/browser'
-import type { Backlog, Capture, CardMove, Models, Note, SavedView, Status } from '../api/client'
+import {
+  ApiError,
+  type Backlog,
+  type Capture,
+  type CardMove,
+  type Models,
+  type Note,
+  type SavedView,
+  type Status,
+} from '../api/client'
 import { browserLocale } from '../locale'
 import { columnCards, placeCard, pruneViewColumns } from '../noteOrder'
 import { newsFor } from '../whatsNew/notes'
@@ -17,9 +26,11 @@ const status: Status = {
   transcription: 'ready',
   classification: 'ready',
   max_audio_bytes: 25_000_000,
+  max_transfer_bytes: 1_000_000_000,
   version: '20261229',
 }
 const audio = new Map<number, Blob>()
+const importedShared = new Set<number>()
 const sent = new Map<string, Capture>()
 const invitations: Models['InviteView'][] = []
 const members = new Map<number, Models['Collaborator'][]>([
@@ -143,18 +154,19 @@ function organize(source: Capture, value: string) {
       (b) => b.role === 'owner' && part.toLowerCase().includes(b.title.toLowerCase()),
     )
     const choice = candidates.length === 1 ? candidates[0] : null
+    const suggest = choice && (choice.shared || importedShared.has(choice.id))
     const note = createNote({
       title: part.slice(0, 90),
       content: part,
       kind: 'idea',
       tags: part.match(/#[\p{L}\d_-]+/gu)?.map((tag) => tag.slice(1)) ?? [],
-      backlog_id: choice && !choice.shared ? choice.id : null,
+      backlog_id: choice && !suggest ? choice.id : null,
       capture_id: source.id,
       archived: false,
       confirm_share: false,
     })
     note.reviewed = false
-    if (choice?.shared) note.suggested_backlog_id = choice.id
+    if (choice && suggest) note.suggested_backlog_id = choice.id
   }
 }
 
@@ -400,6 +412,21 @@ export const worker = setupWorker(
     }
     if (area === 'version') return HttpResponse.json({ state: 'current', latest: status.version })
     if (area === 'whats-new') return HttpResponse.json(seen)
+    if (area === 'data' && method === 'POST') {
+      const { exportData, importData } = await import('./transfer')
+      const state = { status, backlogs, notes, captures, audio, importedShared }
+      try {
+        if (key === 'export') {
+          const file = await exportData(state, await request.json())
+          return new HttpResponse(file, { headers: { 'Content-Type': 'application/zip' } })
+        }
+        if (key === 'import')
+          return HttpResponse.json(await importData(state, await request.blob(), () => ++serial))
+      } catch (error) {
+        if (error instanceof ApiError) return fail(error.code, error.status)
+        throw error
+      }
+    }
     if (area === 'admin') return adminApi(request, key, Number(sub), target, action)
     if (area === 'backlogs') return backlogApi(request, id, sub, target)
     if (area === 'captures') {

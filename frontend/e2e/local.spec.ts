@@ -267,3 +267,28 @@ test('every supported audio format can be sent and played back', async ({ reques
     expect(await played.body()).toEqual(data)
   }
 })
+
+test('ZIPs downloaded from the API restore recordings to a different account', async ({ page }) => {
+  const headers = { 'X-Cavilia': '1' }
+  const login = async (username: string, password: string) => {
+    const response = await page.request.post('/api/auth/login', { headers, data: { username, password } })
+    expect(response.status()).toBe(200)
+    await page.goto('/settings')
+    await expect(page.getByRole('main').getByText(`@${username}`)).toBeVisible()
+  }
+  await login('review', password)
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP' }).click()
+  const zip = await pending
+  await login('reader', readerPassword)
+  await page.locator('input[type=file]').setInputFiles(await zip.path())
+  const dialog = page.getByRole('dialog', { name: 'Review import' })
+  await expect(dialog.locator('dd').last()).toHaveText('6')
+  await dialog.getByRole('button', { name: 'Import copies' }).click()
+  await expect(page.getByRole('status')).toContainText('private copies')
+  await expect(page.getByRole('link', { name: /Workshop/ })).toHaveCount(2)
+  const captures = await (await page.request.get('/api/captures')).json()
+  expect(captures.filter((c: { has_audio: boolean }) => c.has_audio)).toHaveLength(6)
+  const played = await page.request.get(`/api/captures/${captures[0].id}/audio`)
+  expect(await played.body()).toEqual(readFileSync(new URL('audio/sample.flac', import.meta.url)))
+})

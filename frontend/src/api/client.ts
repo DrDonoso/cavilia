@@ -12,6 +12,7 @@ export type Column = Models['Column']
 export type Kind = Note['kind']
 export type Locale = Account['locale']
 
+export const backlogColors = ['iris', 'fern', 'ochre', 'rose', 'blue', 'stone'] as const
 export const sessionQuery = { queryKey: ['session'], queryFn: () => api<Status>('/auth/status') }
 
 export function clientId() {
@@ -30,8 +31,7 @@ export class ApiError extends Error {
   }
 }
 
-export function api<T = void>(path: string, method?: string, body?: object): Promise<T>
-export async function api(path: string, method = 'GET', body?: object): Promise<unknown> {
+async function request(path: string, method: string, body?: object) {
   const headers = new Headers({ 'X-Cavilia': '1' })
   if (body && !(body instanceof Blob)) headers.set('Content-Type', 'application/json')
   let response: Response
@@ -54,9 +54,23 @@ export async function api(path: string, method = 'GET', body?: object): Promise<
     if (response.status === 401 && data?.detail === 'login_required') {
       window.dispatchEvent(new Event('cavilia:expired'))
     }
-    throw new ApiError(typeof data?.detail === 'string' ? data.detail : 'unavailable', response.status)
+    const fallback = response.status === 413 && path.startsWith('/data/') ? 'transfer_too_large' : 'unavailable'
+    throw new ApiError(typeof data?.detail === 'string' ? data.detail : fallback, response.status)
   }
+  return response
+}
+
+export function api<T = void>(path: string, method?: string, body?: object): Promise<T>
+export async function api(path: string, method = 'GET', body?: object): Promise<unknown> {
+  const response = await request(path, method, body)
   return response.status === 204 ? undefined : response.json()
+}
+
+export async function exportData(options: Models['ExportOptions']) {
+  const response = await request('/data/export', 'POST', options)
+  if (!response.headers.get('content-type')?.startsWith('application/zip'))
+    throw new ApiError('invalid_transfer', response.status)
+  return response.blob()
 }
 
 export async function startGoogle(input: Models['GoogleStart']) {

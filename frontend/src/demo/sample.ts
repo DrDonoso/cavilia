@@ -105,6 +105,7 @@ export function sample(locale: Locale) {
     content: string,
     tags: string[],
     review = false,
+    author = true,
   ) {
     const id = notes.length + 1
     const created = new Date(Date.now() - id * 21_600_000).toISOString()
@@ -116,16 +117,17 @@ export function sample(locale: Locale) {
       tags,
       kind,
       archived: false,
-      author: true,
+      author,
       created_at: created,
       updated_at: created,
       column_id: suggestion ? null : columns[state].id,
       board_position: null,
-      capture_id: id,
+      capture_id: author ? id : null,
       reviewed: !review,
       backlog_id: suggestion ? null : space,
       suggested_backlog_id: suggestion ? space || null : null,
     })
+    if (!author) return
     captures.push({
       id,
       created_at: created,
@@ -148,7 +150,7 @@ export function sample(locale: Locale) {
   add(2, 1, 'improvement', t.palette, t.paletteDetails, [t.color, t.design])
   add(2, 1, 'task', t.photos, t.photosDetails, [t.photo])
   add(2, 2, 'task', t.print, t.printDetails, [t.production])
-  add(2, 2, 'idea', t.references, t.referencesDetails, [t.inspiration])
+  add(2, 2, 'idea', t.references, t.referencesDetails, [t.inspiration], false, false)
   add(3, 1, 'task', t.equipment, t.equipmentDetails, [t.gear])
   add(4, 2, 'task', t.atlas, '', [t.books])
   notes[notes.length - 1].archived = true

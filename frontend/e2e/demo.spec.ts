@@ -1,4 +1,50 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+
+test('a personal ZIP previews optional shared notes and imports private copies only once', async ({ page }) => {
+  await page.goto('/settings')
+  const panel = page.getByRole('region', { name: 'My data' })
+  const otherNotes = panel.getByRole('checkbox', { name: /other people/ })
+  await expect(otherNotes).not.toBeChecked()
+  await expect(panel.getByRole('checkbox', { name: 'Include my recordings' })).toBeChecked()
+  const studio = page.getByRole('link', { name: /Design studio/ })
+  const preview = page.getByRole('dialog', { name: 'Review import' })
+  const counts = preview.locator('dd')
+  const download = async () => {
+    const pending = page.waitForEvent('download')
+    await panel.getByRole('button', { name: 'Download ZIP' }).click()
+    const file = await pending
+    expect(file.suggestedFilename()).toMatch(/^cavilia-.*\.zip$/)
+    return {
+      name: file.suggestedFilename(),
+      mimeType: 'application/zip',
+      buffer: await readFile(await file.path()),
+    }
+  }
+  const choose = async (file: Awaited<ReturnType<typeof download>>) => {
+    const chooser = page.waitForEvent('filechooser')
+    await panel.getByRole('button', { name: 'Choose ZIP' }).click()
+    await (await chooser).setFiles(file)
+    await expect(preview).toBeVisible()
+  }
+  await choose(await download())
+  await expect(counts).toHaveText(['3', '12', '12', '0'])
+  await preview.getByRole('button', { name: 'Cancel' }).click()
+  await expect(studio).toHaveCount(1)
+  await otherNotes.check()
+  const zip = await download()
+  await choose(zip)
+  await expect(counts).toHaveText(['3', '13', '12', '0'])
+  await expect(studio).toHaveCount(1)
+  await preview.getByRole('button', { name: 'Import copies' }).click()
+  await expect(page.getByRole('status')).toContainText('private copies')
+  await expect(studio).toHaveCount(2)
+  await expect(studio.last().getByLabel('Shared')).toHaveCount(0)
+  await choose({ ...zip, name: 'renamed.zip' })
+  await preview.getByRole('button', { name: 'Import copies' }).click()
+  await expect(preview.getByRole('alert')).toContainText('already imported')
+  await expect(studio).toHaveCount(2)
+})
 
 test.describe('French browser', () => {
   test.use({ locale: 'fr-CA' })

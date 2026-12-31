@@ -85,6 +85,7 @@ class Status(BaseModel):
     transcription: ServiceState
     classification: ServiceState
     max_audio_bytes: int
+    max_transfer_bytes: int
     version: str
 
 
@@ -174,6 +175,7 @@ async def status(db: DB, request: Request) -> Status:
         transcription=settings.transcription,
         classification=settings.classification,
         max_audio_bytes=settings.audio_limit,
+        max_transfer_bytes=settings.transfer_limit,
         version=f"{package_version('cavilia')} (local)"
         if settings.app_version == "local"
         else settings.app_version,

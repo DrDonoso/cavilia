@@ -165,7 +165,7 @@ async def options(user_id: int) -> list[Choice]:
             )
         ).all()
         tags: dict[int, set[str]] = {b.id: set() for b in backlogs}
-        private_ids = {b.id for b in backlogs if not b.shared}
+        private_ids = {b.id for b in backlogs if not b.has_shared_history}
         if private_ids:
             rows = await db.execute(
                 select(Note.backlog_id, Note.tags).where(
@@ -264,7 +264,9 @@ async def process_one() -> bool:
                 by_id = {b.id: b for b in destinations}
             for idea in ideas:
                 b = by_id.get(idea.backlog_id) if idea.backlog_id else None
-                assign = b and b.owner_id == job.owner_id and not b.shared and idea.confident
+                assign = (
+                    b and b.owner_id == job.owner_id and not b.has_shared_history and idea.confident
+                )
                 db.add(
                     Note(
                         author_id=job.owner_id,
