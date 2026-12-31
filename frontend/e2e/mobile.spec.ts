@@ -4,9 +4,36 @@ import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js'
 
 test.use({ locale: 'es-ES' })
 
+test('mobile settings show a category list and return to the selected row', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/settings')
+  const main = page.getByRole('main')
+  await expect(main.getByRole('tablist')).toHaveCount(0)
+  await expect(main.getByRole('link')).toHaveCount(4)
+  await expect(main.getByRole('combobox')).toHaveCount(0)
+  const help = main.getByRole('link', { name: 'Ayuda y versión' })
+  await expect(help).toHaveAccessibleDescription('Guía, novedades y versión instalada')
+  await help.tap()
+  await expect(main.getByRole('heading', { name: 'Ayuda y versión' })).toBeFocused()
+  await main.getByRole('button', { name: 'Novedades' }).tap()
+  await expect(page.getByRole('dialog', { name: 'Novedades' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await main.getByRole('button', { name: 'Volver a Ajustes' }).tap()
+  await expect(help).toBeFocused()
+  await main.getByRole('link', { name: 'Cuenta' }).tap()
+  await expect(main.getByRole('combobox', { name: 'Idioma' })).toBeVisible()
+  await page.goBack()
+  await expect(main.getByRole('link', { name: 'Cuenta' })).toBeVisible()
+  await page.goto('/settings/data')
+  await main.getByRole('button', { name: 'Volver a Ajustes' }).tap()
+  await expect(page).toHaveURL(/\/settings$/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test('a narrow screen previews v1 locally and explains newer ZIP formats', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await page.goto('/settings')
+  await page.getByRole('link', { name: 'Mis datos' }).tap()
   const panel = page.getByRole('region', { name: 'Mis datos' })
   await panel.getByRole('checkbox', { name: 'Incluir mis audios' }).uncheck()
   await expect(panel).toContainText('Se omitirán los originales')
@@ -58,7 +85,10 @@ test.describe('Navegador en alemán', () => {
     await expect(budget).toHaveValue('1,25')
     await page.keyboard.press('Escape')
     await page.goto('/settings')
+    await page.getByRole('link', { name: 'Konto', exact: true }).tap()
     await page.getByRole('combobox', { name: 'Sprache' }).selectOption('fr')
+    await page.getByRole('button', { name: 'Retour aux paramètres' }).tap()
+    await page.getByRole('link', { name: 'Aide et version' }).tap()
     await page.getByRole('button', { name: 'Revoir le guide' }).tap()
     const guide = page.getByRole('dialog', { name: 'Premiers pas' })
     for (const name of ['Envoyer la capture', 'Organiser', 'Enregistrer']) {
@@ -73,6 +103,7 @@ test.describe('Navegador en alemán', () => {
 
 test('la guía permite practicar las tres acciones sin taparlas ni guardar el ejemplo', async ({ page }) => {
   await page.goto('/settings')
+  await page.getByRole('link', { name: 'Ayuda y versión' }).tap()
   await page.getByRole('button', { name: 'Repetir guía' }).tap()
   const guide = page.getByRole('dialog', { name: 'Guía de inicio' })
   for (const [i, name] of ['Enviar captura', 'Organizar', 'Guardar'].entries()) {
@@ -322,6 +353,7 @@ test('short, cancelled and scrolled pulls do not refresh; a failed refresh can b
 test('pulling also refreshes Settings and Administration data', async ({ page, browserName }) => {
   for (const path of ['/settings', '/admin']) {
     await page.goto(path)
+    if (path === '/settings') await page.getByRole('link', { name: 'Captura e IA' }).tap()
     const quota = page.locator('.quota-summary').first()
     await expect(quota).toBeVisible()
     await page.evaluate(async () => {

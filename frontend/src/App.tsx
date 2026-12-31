@@ -184,6 +184,7 @@ function Shell({
   const pageRoot = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLElement>(null)
   const [guide, showGuide] = useState(false)
+  const [history, showHistory] = useState(false)
   const requestedGuide = useRef(false)
   const startGuide = useAction()
   const [mobileNav, toggleNav] = useState(false)
@@ -303,7 +304,7 @@ function Shell({
           </NavLink>
           <Alert error={action.error} />
           <div className="account">
-            <NavLink to="/settings">
+            <NavLink to="/settings/account">
               <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span>
               <span className="clip">
                 {user.name}
@@ -328,7 +329,7 @@ function Shell({
               <LogOut />
             </button>
           </div>
-          <WhatsNew defer={inbox && (guide || startGuide.pending)} />
+          <WhatsNew defer={inbox && (guide || startGuide.pending)} history={history} showHistory={showHistory} />
         </div>
       </aside>
       <div className="page" ref={pageRoot}>
@@ -365,7 +366,10 @@ function Shell({
             <Route path="/notes" element={<Library key="all" mode="all" />} />
             <Route path="/archive" element={<Library key="archive" mode="archive" />} />
             <Route path="/originals" element={<Originals />} />
-            <Route path="/settings" element={<Settings onReplay={replayGuide} />} />
+            <Route
+              path="/settings/:category?"
+              element={<Settings onReplay={replayGuide} onNews={() => showHistory(true)} />}
+            />
             {user.is_admin && <Route path="/admin" element={<Administration />} />}
             <Route
               path="/b/:backlogId"

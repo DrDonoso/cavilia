@@ -264,6 +264,13 @@ export const de: Messages = {
   },
   settings: {
     account: 'Konto',
+    accountHint: 'Profil und Sprache',
+    captureAI: 'Erfassung und KI',
+    captureHint: 'Aufnahmen, Transkription und KI-Nutzung',
+    dataHint: 'Datenschutz, Export und Import',
+    help: 'Hilfe und Version',
+    helpHint: 'Tour, Neuigkeiten und installierte Version',
+    back: 'Zurück zu den Einstellungen',
     administrator: 'Administrator',
     gettingStarted: 'Erste Schritte',
     replay: 'Tour wiederholen',
@@ -271,7 +278,8 @@ export const de: Messages = {
     linkGoogle: 'Google verknüpfen',
     aiUsage: 'KI-Nutzung',
     reset: (date) => `Nächste Zurücksetzung am ${date} (UTC).`,
-    privacy: 'Erfassung und Datenschutz',
+    processing: 'Verarbeitung der Erfassungen',
+    privacy: 'Datenschutz für Originale',
     privateOriginals:
       'Nur du hast Zugriff auf das Original. Bestätige jede Notiz einzeln, bevor du sie in einem geteilten Backlog veröffentlichst.',
     transcriptionEnabled:
@@ -425,7 +433,7 @@ export const de: Messages = {
     google_failed: 'Dein Google-Konto konnte nicht bestätigt werden.',
     google_unavailable: 'Google ist nicht erreichbar.',
     guide_unavailable:
-      'Die Tour konnte nicht gestartet werden. Du kannst sie über „Einstellungen → Tour wiederholen“ öffnen.',
+      'Die Tour konnte nicht gestartet werden. Öffne „Einstellungen → Hilfe und Version → Tour wiederholen“.',
     google_unlinked: 'Nutze eine Einladung oder verknüpfe Google über dein lokales Konto.',
     email_mismatch: 'Die bestätigte E-Mail-Adresse stimmt nicht überein.',
     audio_too_large: 'Die Audiodatei überschreitet die zulässige Größe.',

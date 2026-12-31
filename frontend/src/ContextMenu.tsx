@@ -1,12 +1,32 @@
-import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 
 type Anchor = { x: number; y: number } | 'sheet'
 export const holdDelay = 500
 export const holdTolerance = 10
 
+const mobileQuery = '(pointer: coarse), (max-width: 860px)'
+
 export function isMobileLayout() {
-  return matchMedia('(pointer: coarse), (max-width: 860px)').matches
+  return matchMedia(mobileQuery).matches
+}
+
+function subscribeLayout(onChange: () => void) {
+  const query = matchMedia(mobileQuery)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+export function useMobileLayout() {
+  return useSyncExternalStore(subscribeLayout, isMobileLayout)
 }
 
 export function useContextMenu(enabled = true) {

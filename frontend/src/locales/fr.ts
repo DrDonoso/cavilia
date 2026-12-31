@@ -265,6 +265,13 @@ export const fr: Messages = {
   },
   settings: {
     account: 'Compte',
+    accountHint: 'Profil et langue',
+    captureAI: 'Capture et IA',
+    captureHint: 'Enregistrements, transcription et utilisation de l’IA',
+    dataHint: 'Confidentialité, export et import',
+    help: 'Aide et version',
+    helpHint: 'Guide, nouveautés et version installée',
+    back: 'Retour aux paramètres',
     administrator: 'Administrateur',
     gettingStarted: 'Premiers pas',
     replay: 'Revoir le guide',
@@ -272,7 +279,8 @@ export const fr: Messages = {
     linkGoogle: 'Associer Google',
     aiUsage: 'Utilisation de l’IA',
     reset: (date) => `Prochaine réinitialisation le ${date} (UTC).`,
-    privacy: 'Capture et confidentialité',
+    processing: 'Traitement des captures',
+    privacy: 'Confidentialité des originaux',
     privateOriginals:
       'L’original n’est accessible qu’à vous. Confirmez chaque note avant de la publier dans un backlog partagé.',
     transcriptionEnabled:
@@ -283,7 +291,7 @@ export const fr: Messages = {
       'Le service de classement reçoit votre texte ou la transcription de votre enregistrement, ainsi que les noms, descriptions et étiquettes des backlogs dans lesquels vous pouvez écrire.',
     classificationDisabled: 'Le classement automatique est désactivé.',
     audioLimit: 'Taille maximale par fichier audio',
-    about: 'À propos',
+    about: 'À propos de Cavilia',
   },
   transfer: {
     title: 'Mes données',
@@ -426,7 +434,7 @@ export const fr: Messages = {
     google_failed: 'Impossible de vérifier votre compte Google.',
     google_unavailable: 'Impossible de joindre Google.',
     guide_unavailable:
-      'Impossible de démarrer le guide. Vous pouvez l’ouvrir dans « Paramètres → Revoir le guide ».',
+      'Impossible de démarrer le guide. Ouvrez « Paramètres → Aide et version → Revoir le guide ».',
     google_unlinked: 'Utilisez une invitation ou associez Google depuis votre compte local.',
     email_mismatch: 'L’adresse e-mail vérifiée ne correspond pas.',
     audio_too_large: 'Le fichier audio dépasse la taille maximale autorisée.',

@@ -39,7 +39,7 @@ Capture it once instead of deciding where each thought belongs while you're out.
 
 ## Features
 
-- **Try it in three clicks.** New accounts get a guided practice run in the inbox. Send an example idea, organize it and try saving it to a sample backlog. Nothing is saved or shared, and the guide doesn't use AI or your microphone. Skip it at any step or choose **Settings → Replay guide** to start again.
+- **Try it in three clicks.** New accounts get a guided practice run in the inbox. Send an example idea, organize it and try saving it to a sample backlog. Nothing is saved or shared, and the guide doesn't use AI or your microphone. Skip it at any step or choose **Settings → Help and version → Replay guide** to start again.
 - **Capture now, review later.** Type, record in the foreground or upload audio. Check the recording size against the upload limit and listen before sending. The server saves the original first. Inbox and Originals show its size and label each active stage: queued (gray), transcribing (blue) or processing ideas (violet).
 - **Organize without committing.** Search across permitted notes and originals, and archive or restore notes. Reviewing an idea doesn't change its board status.
 - **Put your backlogs in order.** Press and hold a backlog in the sidebar, then drag it up or down with your mouse or finger. Your order follows your account across devices, including backlogs shared with you. It doesn't change anyone else's list. New backlogs appear at the end.
@@ -53,8 +53,8 @@ Capture it once instead of deciding where each thought belongs while you're out.
 - **Share deliberately.** Owners manage members and columns. Editors can change notes. Readers can view them. Sharing a backlog includes existing and archived notes, never the private source recording.
 - **Take your data with you.** Use **Settings → My data** to [export or import a Cavilia ZIP](#move-your-data-between-accounts). Choose whether to include recordings and collaborators’ notes. Review the contents before adding private copies.
 - **Use your own accounts.** Local passwords, optional email invitations and optional Google sign-in. No public registration.
-- **Manage AI usage.** Set a monthly classification budget in USD and a separate transcription allowance in minutes for each account. Everyone can check their own usage in Settings.
-- **Continue on another device.** Install the web app on iOS or Android. Cavilia detects English, Spanish, German or French from your browser before sign-in and defaults to English. Choose **Settings → Language** to change it. Your preference and read release notes follow your account.
+- **Manage AI usage.** Set a monthly classification budget in USD and a separate transcription allowance in minutes for each account. Everyone can check their own usage in **Settings → Capture and AI**.
+- **Continue on another device.** Install the web app on iOS or Android. Cavilia detects English, Spanish, German or French from your browser before sign-in and defaults to English. Choose **Settings → Account → Language** to change it. Your preference and read release notes follow your account.
 
 ## Screenshots
 
@@ -147,7 +147,7 @@ Only the administrator can invite a new person. They can grant access to backlog
 
 In [Google Auth Platform](https://console.cloud.google.com/auth/clients), select your project, configure **Branding** and **Audience** and add test users if the app is in testing. Under **Clients → Create client**, choose **Web application**. Register **`<PUBLIC_URL>/api/auth/google/callback`** as an authorized redirect URI, replacing `<PUBLIC_URL>` with the exact HTTPS origin, without a trailing slash. Save the client ID and client secret as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server's `.env`. Recreate the `app` service. Cavilia only requests `openid` and `email`.
 
-Sign in locally first and choose **Settings → Link Google**, or use an invitation with the same Google-verified email address. An email match alone never grants access to an existing account. Keep a local administrator login available.
+Sign in locally first and choose **Settings → Account → Link Google**, or use an invitation with the same Google-verified email address. An email match alone never grants access to an existing account. Keep a local administrator login available.
 
 ### Voice and text processing
 
@@ -213,7 +213,7 @@ docker compose up -d
 
 The version at the bottom of the sidebar has a **green** dot when up to date, **orange** when a newer release is available, and **gray** while checking or when a comparison isn't possible. For tagged builds, the server checks the latest public GitHub Release without sending user or workspace data. It caches the result for an hour and retries failed checks after five minutes. Local builds and the static demo don't contact GitHub.
 
-Select the version to open **What’s new** and browse changes by month. New accounts start with earlier release notes marked as read. Returning users see only unread entries, even when skipping releases. **Settings → About** also shows the installed version.
+Select the version to open **What’s new** and browse changes by month. New accounts start with earlier release notes marked as read. Returning users see only unread entries, even when skipping releases. **Settings → Help and version** also shows the installed version and opens the same history.
 
 ### Move your data between accounts
 
