@@ -221,7 +221,9 @@ Expose the application through a trusted **HTTPS** reverse proxy and set `PUBLIC
 - **iPhone or iPad:** open in Safari, choose **Share → Add to Home Screen** and open as a web app.
 - **Android:** open in Chrome and choose **Install app** or **Add to Home screen**.
 
-Grant microphone access when recording. If recording isn't available, select a file or type instead. Keep the application in the foreground during recording. The PWA needs a connection: an unsent draft can be retried while the screen stays open, but isn't saved offline.
+Grant microphone access when recording. If recording isn't available, select a file or type instead. **Keep Cavilia in the foreground.** While you record, Cavilia asks the device to keep the screen on. If the device can't do this, for example in battery saver mode, you'll see a warning and recording will continue. Locking the screen yourself or switching apps can still interrupt the recording.
+
+If recording stops unexpectedly, you can listen to any audio Cavilia recovers and decide whether to send or discard it. Nothing is sent automatically. The PWA needs a connection: you can retry an unsent draft while the capture view stays open, but it isn't saved offline.
 
 ## Updates and backups
 

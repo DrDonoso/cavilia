@@ -13,7 +13,9 @@ import {
   Plus,
   RotateCw,
   Square,
+  Sun,
   Trash2,
+  TriangleAlert,
   X,
 } from 'lucide-react'
 import { api, clientId, type Capture } from './api/client'
@@ -23,8 +25,56 @@ import { SwipeRow } from './SwipeRow'
 import { Alert, ConfirmDelete, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
-function release(recorder: MediaRecorder) {
-  recorder.stream.getTracks().forEach((track) => track.stop())
+function stopTracks(stream: MediaStream) {
+  stream.getTracks().forEach((track) => track.stop())
+}
+
+function useScreenWakeLock(recording: boolean) {
+  const [state, setState] = useState<'active' | 'unavailable' | null>(null)
+  useEffect(() => {
+    if (!recording) {
+      setState(null)
+      return
+    }
+    if (!navigator.wakeLock?.request) {
+      setState('unavailable')
+      return
+    }
+    let request: AbortController | undefined
+    async function update() {
+      if (document.visibilityState !== 'visible') {
+        request?.abort()
+        request = undefined
+        setState(null)
+        return
+      }
+      if (request) return
+      request = new AbortController()
+      const { signal } = request
+      let lock: WakeLockSentinel
+      try {
+        lock = await navigator.wakeLock.request('screen')
+      } catch {
+        if (!signal.aborted) setState('unavailable')
+        return
+      }
+      function release() {
+        if (!lock.released) void lock.release().catch((error) => console.error('Screen wake lock', error))
+      }
+      // The browser may grant the request after the recording or visible period has ended.
+      if (signal.aborted) return release()
+      signal.addEventListener('abort', release, { once: true })
+      lock.addEventListener('release', () => setState('unavailable'), { signal })
+      setState(lock.released ? 'unavailable' : 'active')
+    }
+    void update()
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      document.removeEventListener('visibilitychange', update)
+      request?.abort()
+    }
+  }, [recording])
+  return state
 }
 
 export function CaptureBox({ onSave }: { onSave?: () => void }) {
@@ -32,15 +82,17 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
   const { t, locale } = useLocale()
   const action = useAction()
   const [text, setText] = useState('')
-  const [file, setFile] = useState<Blob | null>(null)
+  const [audio, setAudio] = useState<{ file: Blob; interrupted: boolean } | null>(null)
+  const file = audio?.file
   const [preview, setPreview] = useState('')
   const [recordedBytes, setRecordedBytes] = useState<number | null>(null)
   const recording = recordedBytes !== null
+  const wakeLock = useScreenWakeLock(recording)
   const [waiting, setWaiting] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const requestId = useRef('')
   const input = useRef<HTMLInputElement>(null)
-  const recorder = useRef<MediaRecorder | null>(null)
+  const recorder = useRef<{ stream: MediaStream; stop: () => void } | null>(null)
   const mounted = useRef(true)
   const bytes = file?.size ?? recordedBytes
   const limit = audioSize(status.max_audio_bytes, locale)
@@ -49,7 +101,7 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
     mounted.current = true
     return () => {
       mounted.current = false
-      if (recorder.current) release(recorder.current)
+      if (recorder.current) stopTracks(recorder.current.stream)
     }
   }, [])
   useEffect(() => {
@@ -65,7 +117,7 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
     return () => URL.revokeObjectURL(url)
   }, [file])
 
-  function selectAudio(blob: Blob | null) {
+  function selectAudio(blob: Blob | null, interrupted = false) {
     requestId.current = ''
     if (blob && (blob.size > status.max_audio_bytes || !blob.size)) {
       action.setError(blob.size ? 'audio_too_large' : 'invalid_audio')
@@ -73,7 +125,7 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
     }
     action.setError(null)
     setPreview('')
-    setFile(blob)
+    setAudio(blob ? { file: blob, interrupted } : null)
   }
   async function record() {
     action.setError(null)
@@ -86,7 +138,7 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
       }
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (!mounted.current) {
-        stream.getTracks().forEach((track) => track.stop())
+        stopTracks(stream)
         return
       }
       const mimeType = [
@@ -96,36 +148,42 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
         'audio/ogg;codecs=opus',
       ].find((type) => MediaRecorder.isTypeSupported(type))
       const active = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
-      recorder.current = active
       const chunks: Blob[] = []
       let size = 0
-      let failed = false
+      let normalStop = false
+      function stop() {
+        if (active.state !== 'recording') return
+        normalStop = true
+        active.stop()
+      }
       active.ondataavailable = (event) => {
-        if (failed || !mounted.current || !event.data.size) return
+        if (!mounted.current || !event.data.size) return
         chunks.push(event.data)
         size += event.data.size
+        if (active.state !== 'recording') return
         setRecordedBytes(size)
-        if (size >= status.max_audio_bytes && active.state === 'recording') active.stop()
+        if (size >= status.max_audio_bytes) stop()
       }
       active.onerror = () => {
-        failed = true
-        action.setError('microphone')
-        setRecordedBytes(null)
-        release(active)
+        // MediaRecorder can deliver one last chunk between error and stop.
+        normalStop = false
+        stopTracks(active.stream)
       }
       active.onstop = () => {
-        release(active)
+        stopTracks(active.stream)
         recorder.current = null
         if (!mounted.current) return
         setRecordedBytes(null)
-        if (!failed) selectAudio(new Blob(chunks, { type: chunks[0]?.type || active.mimeType }))
+        if (!normalStop && !size) action.setError('microphone')
+        else selectAudio(new Blob(chunks, { type: chunks[0]?.type || active.mimeType }), !normalStop)
       }
       active.start(1000)
+      recorder.current = { stream, stop }
       setElapsed(0)
       setRecordedBytes(0)
     } catch (error) {
       console.error('Microphone', error)
-      stream?.getTracks().forEach((track) => track.stop())
+      if (stream) stopTracks(stream)
       action.setError('microphone')
     } finally {
       setWaiting(false)
@@ -193,8 +251,20 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
           disabled={action.pending || waiting}
         />
       )}
+      {(audio?.interrupted || (recording && wakeLock === 'unavailable')) && (
+        <span className="tag incomplete" role="status">
+          <TriangleAlert size={14} />
+          {audio?.interrupted ? t.capture.interrupted : t.capture.screenMayLock}
+        </span>
+      )}
       <Alert error={action.error} />
       <div className="capture-bar">
+        {recording && wakeLock === 'active' && (
+          <span className="tag ready" role="status">
+            <Sun size={14} />
+            {t.capture.screenAwake}
+          </span>
+        )}
         {!file && !recording && !text && (
           <>
             <button className="soft small" onClick={record} disabled={waiting}>

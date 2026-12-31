@@ -814,6 +814,183 @@ test('el selector de archivos sigue disponible si no hay grabadora', async ({ pa
   await expect(page.getByRole('textbox', { name: 'Escribir una idea' })).toBeEditable()
 })
 
+async function recordingControls(page: Page, mode: 'grant' | 'pending' | 'denied' | 'missing' = 'grant') {
+  await page.goto('/')
+  return page.evaluateHandle((mode) => {
+    const mic = {
+      stopped: false,
+      stop() {
+        this.stopped = true
+      },
+    }
+    const mediaDevices = { getUserMedia: async () => ({ getTracks: () => [mic] }) }
+    Object.defineProperty(navigator, 'mediaDevices', { value: mediaDevices })
+    class Recorder {
+      static current: Recorder
+      static isTypeSupported() {
+        return true
+      }
+      state = 'inactive'
+      ondataavailable!: (event: { data: Blob }) => void
+      onerror!: () => void
+      onstop!: () => void
+      constructor(readonly stream: MediaStream) {}
+      start() {
+        Recorder.current = this
+        this.state = 'recording'
+      }
+      chunk(content: BlobPart) {
+        this.ondataavailable({ data: new Blob([content], { type: 'audio/webm' }) })
+      }
+      stop() {
+        this.state = 'inactive'
+        this.onstop()
+      }
+    }
+    Object.defineProperty(window, 'MediaRecorder', { value: Recorder })
+
+    const calls: string[] = []
+    let lock: Lock
+    let grant: () => void
+    class Lock extends EventTarget {
+      released = false
+      async release() {
+        calls.push('release')
+        this.released = true
+        this.dispatchEvent(new Event('release'))
+      }
+    }
+    const wakeLock = {
+      async request(type: string) {
+        calls.push(type)
+        if (mode === 'denied') throw new DOMException('Battery saver', 'NotAllowedError')
+        if (mode === 'pending') {
+          await new Promise<void>((resolve) => {
+            grant = resolve
+          })
+        }
+        lock = new Lock()
+        return lock
+      },
+    }
+    Object.defineProperty(navigator, 'wakeLock', { value: mode === 'missing' ? undefined : wakeLock })
+    return {
+      calls,
+      mic,
+      get recorder() {
+        return Recorder.current
+      },
+      grant: () => grant(),
+      revoke: () => lock.release(),
+      visibility(value: DocumentVisibilityState) {
+        Object.defineProperty(document, 'visibilityState', { value, configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      },
+    }
+  }, mode)
+}
+
+test.describe('voice recording', () => {
+  test.use({ viewport: { width: 320, height: 640 } })
+
+  test('keeps only a visible recording awake and reports system revocation', async ({ page }) => {
+    const controls = await recordingControls(page)
+    const status = page.locator('.capture-box').getByRole('status')
+    await page.getByRole('button', { name: 'Grabar', exact: true }).tap()
+    await expect(status).toHaveText('Pantalla activa al grabar')
+    await controls.evaluate(({ recorder }) => recorder.chunk('audio'))
+    await expect(page.locator('.capture-info')).toHaveText('5 B de 25 MB')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await controls.evaluate((c) => c.visibility('hidden'))
+    await expect(status).toHaveCount(0)
+    expect(await controls.evaluate((c) => c.calls)).toEqual(['screen', 'release'])
+    await controls.evaluate((c) => c.visibility('visible'))
+    await expect(status).toHaveText('Pantalla activa al grabar')
+    await controls.evaluate((c) => c.revoke())
+    await expect(status).toContainText('La pantalla podría apagarse')
+    await controls.evaluate((c) => {
+      c.visibility('hidden')
+      c.visibility('visible')
+    })
+    await expect(status).toHaveText('Pantalla activa al grabar')
+    await page.getByRole('button', { name: 'Detener' }).tap()
+    await expect(page.locator('.record-preview audio')).toBeVisible()
+    await expect(status).toHaveCount(0)
+    await expect.poll(() => controls.evaluate((c) => c.calls)).toEqual([
+      'screen', 'release', 'screen', 'release', 'screen', 'release',
+    ])
+  })
+
+  test('releases a late grant after closing quick capture', async ({ page }) => {
+    const controls = await recordingControls(page, 'pending')
+    await page.getByRole('button', { name: 'Capturar', exact: true }).tap()
+    const dialog = page.getByRole('dialog', { name: 'Nueva captura' })
+    await dialog.getByRole('button', { name: 'Grabar' }).tap()
+    await expect.poll(() => controls.evaluate((c) => c.calls)).toEqual(['screen'])
+    await expect(dialog.getByRole('status')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Cerrar' }).tap()
+    await expect(dialog).toHaveCount(0)
+    await controls.evaluate((c) => c.grant())
+    await expect.poll(() => controls.evaluate((c) => c.calls)).toEqual(['screen', 'release'])
+    expect(await controls.evaluate((c) => c.mic.stopped)).toBe(true)
+  })
+
+  for (const mode of ['denied', 'missing'] as const) {
+    test(`a ${mode} screen lock does not prevent recording or discarding audio`, async ({ page }) => {
+      const controls = await recordingControls(page, mode)
+      await page.getByRole('button', { name: 'Grabar', exact: true }).tap()
+      await expect(page.getByRole('status')).toContainText('La pantalla podría apagarse')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await controls.evaluate(({ recorder }) => recorder.chunk('voice'))
+      await page.getByRole('button', { name: 'Detener' }).tap()
+      await expect(page.getByRole('status')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Enviar captura' })).toBeEnabled()
+      await page.getByRole('button', { name: 'Descartar audio' }).tap()
+      await expect(page.getByRole('button', { name: 'Grabar', exact: true })).toBeEnabled()
+    })
+  }
+
+  test('recovers chunks received before and after a recorder error for review', async ({ page }) => {
+    const controls = await recordingControls(page)
+    await page.getByRole('button', { name: 'Grabar', exact: true }).tap()
+    await expect(page.getByRole('status')).toHaveText('Pantalla activa al grabar')
+    await controls.evaluate(({ recorder }) => {
+      recorder.chunk('first')
+      recorder.state = 'inactive'
+      recorder.onerror()
+      recorder.chunk('last')
+      recorder.onstop()
+    })
+    await expect(page.getByRole('status')).toContainText('Grabación interrumpida')
+    await expect.poll(() => controls.evaluate((c) => c.calls)).toEqual(['screen', 'release'])
+    const audio = page.locator('.record-preview audio[src]')
+    expect(await audio.evaluate(async (el: HTMLAudioElement) => (await fetch(el.src)).text())).toBe('firstlast')
+    await expect(page.locator('.capture-row')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Enviar captura' }).tap()
+    await expect(page.getByText('Captura guardada en privado')).toBeVisible()
+    await expect(page.getByText(/Grabación interrumpida/)).toHaveCount(0)
+  })
+
+  test('releases the lock on an empty failure and at the recording limit', async ({ page }) => {
+    const controls = await recordingControls(page)
+    const record = page.getByRole('button', { name: 'Grabar', exact: true })
+    await record.tap()
+    await expect(page.getByRole('status')).toHaveText('Pantalla activa al grabar')
+    await controls.evaluate(({ recorder }) => {
+      recorder.onerror()
+      recorder.stop()
+    })
+    await expect(page.getByRole('alert')).toContainText('No se pudo grabar')
+    await expect(page.locator('.record-preview audio')).toHaveCount(0)
+    await record.tap()
+    await expect(page.getByRole('status')).toHaveText('Pantalla activa al grabar')
+    await controls.evaluate(({ recorder }) => recorder.chunk(new Uint8Array(25_000_000)))
+    await expect(page.locator('.record-preview audio')).toBeVisible()
+    await expect(page.getByRole('status')).toHaveCount(0)
+    await expect.poll(() => controls.evaluate((c) => c.calls)).toEqual(['screen', 'release', 'screen', 'release'])
+  })
+})
+
 test('el tamaño y la fase de audio caben en la fila de una pantalla estrecha', async ({ page }) => {
   await page.goto('/')
   await page.locator('input[type=file]').setInputFiles({
