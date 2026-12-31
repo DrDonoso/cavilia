@@ -97,14 +97,14 @@ test('quick capture waits for a tap and offers audio upload when microphone perm
   }
   await file.setInputFiles({ name: 'large.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(25_000_001) })
   await expect(page.getByRole('alert')).toContainText('límite')
-  await file.setInputFiles(sample)
+  await file.setInputFiles({ ...sample, mimeType: 'text/plain' })
   const preview = page.locator('audio')
   await expect(preview).toHaveAttribute('src', /^blob:/)
-  const bytes = await preview.evaluate(async (audio: HTMLAudioElement) => {
-    const response = await fetch(audio.src)
-    return (await response.blob()).size
+  const content = await preview.evaluate(async (audio: HTMLAudioElement) => {
+    const blob = await (await fetch(audio.src)).blob()
+    return { size: blob.size, type: blob.type }
   })
-  expect(bytes).toBe(sample.buffer.length)
+  expect(content).toEqual({ size: sample.buffer.length, type: 'application/octet-stream' })
   await page.getByRole('button', { name: 'Descartar audio' }).tap()
   await expect(mic).toBeVisible()
   await page.getByRole('link', { name: 'Captura rápida' }).tap()

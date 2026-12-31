@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -150,7 +150,7 @@ function Shell({
   ]
   const page = pages.find((item) => item.to === location.pathname)
   const current = selected ? `/b/${selected.id}` : page?.to
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (current) rememberScreen(user.id, current)
   }, [current, user.id])
   const title =

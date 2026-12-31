@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useBlocker } from 'react-router-dom'
 import {
@@ -235,9 +235,10 @@ function AttachAudio({ draft, quick = false }: { draft: Draft; quick?: boolean }
         type="file"
         accept="audio/*,.webm,.m4a,.ogg,.flac"
         hidden
-        onChange={(e) => {
-          draft.selectAudio(e.target.files?.[0] ?? null)
-          e.target.value = ''
+        onChange={({ currentTarget }) => {
+          const file = currentTarget.files?.item(0)
+          currentTarget.value = ''
+          if (file) draft.selectAudio(file)
         }}
       />
       <button
@@ -257,7 +258,10 @@ function AttachAudio({ draft, quick = false }: { draft: Draft; quick?: boolean }
 function AudioPreview({ file }: { file: Blob }) {
   const player = useRef<HTMLAudioElement>(null)
   useEffect(() => {
-    const url = URL.createObjectURL(file)
+    // Never expose a document MIME type on a same-origin preview URL. Upload the original unchanged.
+    const media = /^(audio|video)\//.test(file.type) || file.type === 'application/ogg'
+    const preview = file.slice(0, file.size, media ? file.type : 'application/octet-stream')
+    const url = URL.createObjectURL(preview)
     player.current!.src = url
     return () => URL.revokeObjectURL(url)
   }, [file])
@@ -399,7 +403,7 @@ export function QuickCapture({
   }[path]
   const prompt = path === '/capture' ? t.capture.placeholder : title
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.title = `${title} · Cavilia`
     rememberScreen(userId, path)
   }, [userId, path, title])
