@@ -1042,6 +1042,13 @@ h1 + .subtitle {
 .capture-box .alert {
   margin: 8px 0;
 }
+.capture-box .tag {
+  white-space: normal;
+}
+.recording .capture-bar {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
 .capture-bar,
 .record-preview,
 .capture-info {

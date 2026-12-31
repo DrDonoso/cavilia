@@ -1,0 +1,20 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "en": {
+    "title": "Keep the screen on while recording",
+    "body": "Keep Cavilia in the foreground while you record. It now keeps the screen on when possible and warns you if it can’t. If recording stops unexpectedly, you can listen to any recovered audio before sending it."
+  },
+  "es": {
+    "title": "Pantalla activa al grabar",
+    "body": "Mantén Cavilia en primer plano mientras grabas. Ahora mantiene la pantalla encendida cuando es posible y te avisa si no puede hacerlo. Si la grabación se interrumpe, puedes escuchar el audio recuperado antes de enviarlo."
+  },
+  "de": {
+    "title": "Der Bildschirm bleibt beim Aufnehmen an",
+    "body": "Lass Cavilia während der Aufnahme im Vordergrund. Die App sorgt dafür, dass dein Bildschirm eingeschaltet bleibt, und warnt dich, wenn das nicht möglich ist. Wird die Aufnahme unterbrochen, kannst du dir den geretteten Teil vor dem Senden anhören."
+  },
+  "fr": {
+    "title": "L’écran reste allumé pendant l’enregistrement",
+    "body": "Gardez Cavilia au premier plan pendant l’enregistrement. L’application maintient l’écran allumé si possible et vous prévient si elle ne peut pas le faire. En cas d’interruption, vous pouvez écouter l’audio récupéré avant de l’envoyer."
+  }
+}
