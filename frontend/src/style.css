@@ -34,7 +34,7 @@ body:has(dialog[open]) {
   overflow: hidden;
 }
 @media (pointer: coarse), (max-width: 860px) {
-  html:has(.shell) {
+  html:has(.shell, .quick-capture) {
     overscroll-behavior-y: contain;
   }
 }
@@ -1130,6 +1130,132 @@ audio {
   margin: 10px 2px 0;
   font-size: 11px;
 }
+
+/* Quick capture */
+.quick-capture {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  width: min(100%, 520px);
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: max(22px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+.quick-capture header,
+.quick-capture footer,
+.quick-choices,
+.quick-private {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.quick-capture section {
+  text-align: center;
+  min-width: 0;
+  padding: clamp(24px, 6dvh, 60px) 0;
+}
+.quick-capture h1 {
+  font-size: clamp(25px, 6.7vw, 34px);
+  margin-bottom: 28px;
+  text-wrap: balance;
+}
+.quick-mic {
+  display: inline-flex;
+  flex-direction: column;
+  color: var(--accent);
+  font-weight: 570;
+  font-size: 16px;
+  gap: 26px;
+  padding: 20px 8px 10px;
+  border-radius: 16px;
+}
+.quick-mic span {
+  display: grid;
+  place-items: center;
+  width: clamp(92px, 17dvh, 132px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: white;
+  background: var(--accent);
+  box-shadow: 0 0 0 10px var(--lavender), 0 0 0 20px #f8f7fe, 0 14px 28px #4930ae26;
+}
+.quick-mic:hover span {
+  background: #523eae;
+}
+.quick-mic svg {
+  width: 42%;
+  height: 42%;
+  stroke-width: 1.6;
+}
+.quick-choices {
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+.quick-choices .secondary,
+.quick-capture .send,
+.quick-capture .stop,
+.quick-capture .icon,
+.quick-capture .quiet {
+  min-height: 44px;
+  padding: 10px 16px;
+}
+.quick-choices .secondary {
+  justify-content: center;
+  flex: 1 0 auto;
+  max-width: 190px;
+}
+.quick-choices svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.quick-choices a:hover {
+  background: var(--soft);
+}
+.quick-private {
+  margin-top: 24px;
+  gap: 6px;
+}
+.quick-capture .capture-bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: 12px;
+}
+.quick-capture .capture-info {
+  margin-left: 0;
+}
+.quick-capture .send {
+  margin-left: auto;
+}
+.quick-capture .quiet,
+.quick-capture section > .alert {
+  margin-top: 16px;
+}
+.quick-capture footer {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.quick-capture footer a,
+.quick-shortcuts a {
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 550;
+}
+.quick-capture footer a:hover,
+.quick-shortcuts a:hover {
+  text-decoration: underline;
+}
+.quick-capture footer a svg:last-child {
+  margin-left: 4px;
+}
+.quick-capture .notice {
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+/* Library */
 .list-bar {
   justify-content: space-between;
   margin-top: 30px;
@@ -1967,6 +2093,29 @@ dialog::backdrop {
   min-height: 33px;
   padding: 5px 8px;
 }
+.quick-start small {
+  flex-basis: 100%;
+}
+.quick-shortcuts {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.quick-shortcuts summary {
+  color: var(--accent);
+  font-weight: 550;
+}
+.quick-shortcuts p {
+  margin: 10px 0 4px;
+  color: var(--muted);
+}
+.quick-shortcuts .actions {
+  gap: 0 20px;
+}
+.quick-shortcuts svg {
+  width: 16px;
+  height: 16px;
+}
 .transfer-info {
   display: flex;
   align-items: baseline;
@@ -2219,6 +2368,30 @@ dialog::backdrop {
     margin-bottom: 16px;
   }
 }
+@media (max-width: 860px) and (max-height: 720px) {
+  .side-head {
+    padding-block: 10px;
+  }
+  .nav-heading {
+    padding-top: 12px;
+  }
+  .account {
+    margin-top: 6px;
+    padding-top: 8px;
+  }
+}
+@media (max-height: 640px) {
+  .quick-capture section {
+    padding-block: 16px;
+  }
+  .quick-capture h1 {
+    margin-bottom: 16px;
+  }
+  .quick-choices,
+  .quick-private {
+    margin-top: 14px;
+  }
+}
 @media (max-width: 560px) {
   .content {
     padding: 29px 18px max(50px, env(safe-area-inset-bottom));
@@ -2397,6 +2570,11 @@ dialog::backdrop {
   }
 }
 @media (max-width: 380px) {
+  .quick-choices .secondary {
+    padding-inline: 10px;
+    font-size: 13px;
+    gap: 6px;
+  }
   .auth-art p {
     font-size: 19px;
   }

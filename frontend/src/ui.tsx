@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Globe2, LoaderCircle, X } from 'lucide-react'
 import { ApiError, type Locale } from './api/client'
@@ -44,6 +44,18 @@ export function Loading() {
     <div className="loading" role="status">
       <LoaderCircle className="spin" size={20} />
       {t.common.loading}
+    </div>
+  )
+}
+
+export function LoadError({ retry }: { retry: () => void }) {
+  const { t } = useLocale()
+  return (
+    <div className="loading">
+      <Alert error="offline" />
+      <button className="secondary" onClick={() => retry()}>
+        {t.common.retry}
+      </button>
     </div>
   )
 }
@@ -188,11 +200,20 @@ export function CheckRow({
   )
 }
 
-export function Notice({ message }: { message: string }) {
-  return (
+export function useNotice() {
+  const [message, setMessage] = useState('')
+  const timer = useRef<number>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  function notify(text: string) {
+    clearTimeout(timer.current)
+    setMessage(text)
+    timer.current = window.setTimeout(() => setMessage(''), 3200)
+  }
+  const notice = message && (
     <div role="status" className="notice">
       <Check size={16} />
       {message}
     </div>
   )
+  return { notify, notice }
 }

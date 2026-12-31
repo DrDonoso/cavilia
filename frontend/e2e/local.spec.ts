@@ -373,3 +373,33 @@ test('ZIPs downloaded from the API restore recordings to a different account', a
   const played = await page.request.get(`/api/captures/${captures[0].id}/audio`)
   expect(await played.body()).toEqual(readFileSync(new URL('audio/sample.flac', import.meta.url)))
 })
+
+test('a recorder shortcut survives login and allows review before sending without starting the guide', async ({
+  page,
+}) => {
+  const headers = { 'X-Cavilia': '1' }
+  const account = { username: 'recorder', password: crypto.randomUUID() }
+  await page.request.post('/api/auth/login', { headers, data: { username: 'review', password } })
+  expect((await page.request.post('/api/admin/users', { headers, data: account })).status()).toBe(201)
+  await page.request.post('/api/auth/logout', { headers })
+  const uploads: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/api/captures/audio/')) uploads.push(request.url())
+  })
+  await page.goto('/capture/record')
+  await page.locator('[name=username]').fill(account.username)
+  await page.locator('[name=password]').fill(account.password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  const mic = page.getByRole('button', { name: 'Tap to record' })
+  await mic.click()
+  await expect(page.locator('.capture-info')).toHaveText(/^[1-9].* of 25 MB$/)
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.locator('audio')).toBeVisible()
+  expect(uploads).toHaveLength(0)
+  await page.getByRole('button', { name: 'Send capture' }).click()
+  await expect(page.getByRole('status')).toContainText('Saved')
+  await expect(mic).toBeVisible()
+  await expect(page).toHaveURL('/capture/record')
+  expect(uploads).toHaveLength(1)
+  expect((await (await page.request.get('/api/auth/status')).json()).onboarding_pending).toBe(true)
+})

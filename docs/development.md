@@ -36,6 +36,12 @@ The signed `cavilia_device` cookie lasts 30 days and survives logout. It selects
 
 Use `PUBLIC_URL` for `/reset-password#…` and `/verify-email#…`. The client removes the fragment from history and only submits the token after explicit confirmation. Store the digest, not the token. A new link replaces the previous one for that purpose. Both expire after 30 minutes; consumption rechecks the link under the user lock and commits with the change. Email and manual recovery use the same `POST /api/auth/password/reset` endpoint.
 
+### Quick capture and PWA launch
+
+After `GET /api/auth/status`, `main.tsx` renders `/capture`, `/capture/record` and `/capture/write` without loading the workspace bundle or fetching its lists. These routes share the inbox composer's recorder, upload limit and request ID handling. On success they evict the account's inactive workspace query; the next visit to the workspace fetches fresh data. Opening the recorder is not a microphone gesture. Keep drafts and recordings in memory only.
+
+`/?launch=pwa` is the manifest entry point. Only standalone launches consult the account's local start screen; `/` always means Inbox. Replace the launch entry rather than adding a history step. Only **Last screen used** records a validated page path, including a visible backlog ID, never search parameters or fragments. A missing restored backlog falls back to Inbox. A direct link to the same inaccessible ID still shows an error. Google sign-in can carry a single allowed capture or launch destination through the redirect in tab storage; account links and authentication errors take precedence.
+
 ### Workspace
 
 Migration `0006` leaves existing accounts out of automatic onboarding. For new accounts, `GET /api/auth/status` returns `onboarding_pending` until the inbox calls `POST /api/onboarding/start`. Only the first caller receives `true`, even across devices. The practice content stays in the dialog, separate from workspace data. Replaying the guide from Settings doesn't reset the flag or the account's release notes.

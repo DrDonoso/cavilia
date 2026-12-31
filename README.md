@@ -41,6 +41,7 @@ Capture it once instead of deciding where each thought belongs while you're out.
 
 - **Try it in three clicks.** New accounts get a guided practice run in the inbox. Send an example idea, organize it and try saving it to a sample backlog. Nothing is saved or shared, and the guide doesn't use AI or your microphone. Skip it at any step or choose **Settings → Help and version → Replay guide** to start again.
 - **Capture now, review later.** Type, record in the foreground or upload audio. Check the recording size against the upload limit and listen before sending. The server saves the original first. Inbox and Originals show its size and label each active stage: queued (gray), transcribing (blue) or processing ideas (violet).
+- **Quick capture.** Open **Quick capture** from the sidebar or a [phone shortcut](#install-on-a-phone) to record, write or attach audio without loading the workspace. After sending, stay ready for the next idea or choose **View inbox**. The **+ Capture** button still opens a dialog over your current page.
 - **Organize without committing.** Search across permitted notes and originals, and archive or restore notes. Reviewing an idea doesn't change its board status.
 - **Put your backlogs in order.** Press and hold a backlog in the sidebar, then drag it up or down with your mouse or finger. Your order follows your account across devices, including backlogs shared with you. It doesn't change anyone else's list. New backlogs appear at the end.
 - **Quick actions.** Right-click, press Shift+F10 or touch and hold a capture, note, board card, or backlog you own. In the mobile sidebar, release without dragging to open the actions. They’re also available in search results. On mobile they open in a bottom sheet.
@@ -224,6 +225,10 @@ Expose the application through a trusted **HTTPS** reverse proxy and set `PUBLIC
 Grant microphone access when recording. If recording isn't available, select a file or type instead. **Keep Cavilia in the foreground.** While you record, Cavilia asks the device to keep the screen on. If the device can't do this, for example in battery saver mode, you'll see a warning and recording will continue. Locking the screen yourself or switching apps can still interrupt the recording.
 
 If recording stops unexpectedly, you can listen to any audio Cavilia recovers and decide whether to send or discard it. Nothing is sent automatically. The PWA needs a connection: you can retry an unsent draft while the capture view stays open, but it isn't saved offline.
+
+In the installed app, choose **Settings → Capture and AI → Start screen**. The icon opens **Inbox** by default. Choose **Quick capture**, **Voice recorder** or **Last screen used** instead. The choice applies to this account on this device, not to regular browser tabs. Last screen can reopen a backlog you still have access to; it never restores a draft, a dialog, Settings or Administration. Resuming an already open app leaves you where you were.
+
+On supported Android launchers, touch and hold the app icon to **Record an idea**, **Write an idea** or **Open inbox**. On iPhone or iPad, copy the corresponding link from **Settings → Capture and AI → App shortcuts** and use **Open URLs** in Apple Shortcuts. The link may open in your browser instead of the installed app. You can also bookmark `/capture`, `/capture/record` or `/capture/write` on your own origin. Opening the recorder never turns on the microphone: tap to start, then stop and listen, discard or send.
 
 ## Updates and backups
 

@@ -1,3 +1,4 @@
+import { rememberGoogleLogin } from '../launch'
 import type { components } from './schema'
 
 export type Models = components['schemas']
@@ -81,5 +82,6 @@ export async function exportData(options: Models['ExportOptions']) {
 
 export async function startGoogle(input: Models['GoogleStart']) {
   const response = await api<{ url: string }>('/auth/google', 'POST', input)
+  if (input.intent === 'login') rememberGoogleLogin()
   window.location.assign(response.url)
 }

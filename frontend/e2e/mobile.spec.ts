@@ -4,6 +4,111 @@ import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js'
 
 test.use({ locale: 'es-ES' })
 
+test('only the installed app uses the start screen and explicit shortcuts always win', async ({
+  page,
+  browserName,
+}) => {
+  const manifest = await (await page.request.get('/manifest.webmanifest')).json()
+  const [record, write, inbox] = manifest.shortcuts
+  await page.goto('/settings/capture')
+  const start = page.getByRole('combobox', { name: 'Pantalla de inicio' })
+  await start.selectOption({ label: 'Captura rápida' })
+  await page.getByText('Accesos directos', { exact: true }).tap()
+  for (const shortcut of manifest.shortcuts) {
+    await expect(page.locator(`details a[href="${shortcut.url}"]`)).toBeVisible()
+  }
+  await page.goto(manifest.start_url)
+  await expect(page.getByRole('heading', { name: 'Bandeja de entrada' })).toBeVisible()
+  await page.addInitScript((ios) => {
+    if (ios) Object.defineProperty(navigator, 'standalone', { value: true })
+    else {
+      const matchMedia = window.matchMedia.bind(window)
+      window.matchMedia = (query) => matchMedia(query === '(display-mode: standalone)' ? 'all' : query)
+    }
+  }, browserName === 'webkit')
+  await page.goto(manifest.start_url)
+  await expect(page.getByRole('heading', { name: '¿Qué tienes en mente?' })).toBeVisible()
+  await page.getByRole('link', { name: 'Ver bandeja de entrada' }).tap()
+  await expect(page).toHaveURL('/')
+  await page.goto('/settings/capture')
+  await start.selectOption({ label: 'Grabadora' })
+  await page.goto(manifest.start_url)
+  await expect(page.getByRole('heading', { name: 'Grabadora' })).toBeVisible()
+  await page.goto(write.url)
+  await expect(page.getByRole('textbox', { name: 'Escribir una idea' })).toBeFocused()
+  await page.goto(inbox.url)
+  await expect(page.getByRole('heading', { name: 'Bandeja de entrada' })).toBeVisible()
+  await page.goto(record.url)
+  await expect(page.getByRole('heading', { name: 'Grabadora' })).toBeVisible()
+})
+
+test('last screen restores a visible backlog but not a missing one', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+  await page.goto('/settings/capture')
+  await page.getByLabel('Pantalla de inicio').selectOption({ label: 'Última pantalla utilizada' })
+  await navigate(page, 'Casa')
+  await expect(page.getByRole('heading', { name: 'Casa', exact: true })).toBeVisible()
+  await navigate(page, 'Ajustes')
+  await page.goto('/?launch=pwa')
+  await expect(page.getByRole('heading', { name: 'Casa', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Abrir menú' }).tap()
+  await page.getByRole('button', { name: 'Nuevo backlog', exact: true }).tap()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: 'Nombre del backlog' }).fill('Efímero')
+  await dialog.getByRole('button', { name: 'Crear backlog' }).tap()
+  await expect(page.getByRole('heading', { name: 'Efímero' })).toBeVisible()
+  const temporary = page.url()
+  // Reloading the demo removes the new backlog, just like losing access between launches.
+  await page.goto('/?launch=pwa')
+  await expect(page.getByRole('heading', { name: 'Bandeja de entrada' })).toBeVisible()
+  await page.goto(temporary)
+  await expect(page.getByRole('alert')).toContainText('no tienes acceso')
+})
+
+test('quick capture waits for a tap and offers audio upload when microphone permission is denied', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.addInitScript(() => {
+    // Some WebKit builds lack MediaRecorder. Exercise permission denial before it is constructed.
+    if (typeof MediaRecorder === 'undefined') Object.defineProperty(window, 'MediaRecorder', { value: class {} })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: async () => {
+          sessionStorage.setItem('asked', 'yes')
+          throw new DOMException('Denied', 'NotAllowedError')
+        },
+      },
+    })
+  })
+  await page.goto('/capture/record')
+  const mic = page.getByRole('button', { name: 'Pulsa para grabar' })
+  await expect(mic).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => sessionStorage.getItem('asked'))).toBeNull()
+  await mic.tap()
+  await expect(page.getByRole('alert')).toContainText('No se pudo grabar')
+  expect(await page.evaluate(() => sessionStorage.getItem('asked'))).toBe('yes')
+  await expect(page.getByRole('link', { name: 'Escribir' })).toBeVisible()
+  const file = page.locator('input[type=file]')
+  const sample = {
+    name: 'sample.wav',
+    mimeType: 'audio/wav',
+    buffer: readFileSync(new URL('audio/sample.wav', import.meta.url)),
+  }
+  await file.setInputFiles({ name: 'large.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(25_000_001) })
+  await expect(page.getByRole('alert')).toContainText('límite')
+  await file.setInputFiles(sample)
+  await expect(page.locator('audio')).toBeVisible()
+  await page.getByRole('button', { name: 'Descartar audio' }).tap()
+  await expect(mic).toBeVisible()
+  await page.getByRole('link', { name: 'Captura rápida' }).tap()
+  await page.locator('input[type=file]').setInputFiles(sample)
+  await page.getByRole('button', { name: 'Enviar captura' }).tap()
+  await expect(page.getByRole('status')).toHaveText('Captura guardada en privado')
+  await expect(page).toHaveURL('/capture')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test('mobile settings show a category list and return to the selected row', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await page.goto('/settings')
@@ -892,6 +997,23 @@ async function recordingControls(page: Page, mode: 'grant' | 'pending' | 'denied
 
 test.describe('voice recording', () => {
   test.use({ viewport: { width: 320, height: 640 } })
+
+  test('leaving quick capture requires confirmation and releases the microphone and screen', async ({ page }) => {
+    const controls = await recordingControls(page)
+    await navigate(page, 'Captura rápida')
+    await page.getByRole('button', { name: 'Pulsa para grabar' }).tap()
+    await expect(page.getByRole('status')).toHaveText('Pantalla activa al grabar')
+    const inbox = page.getByRole('link', { name: 'Ver bandeja de entrada' })
+    await inbox.tap()
+    await page.getByRole('button', { name: 'Cancelar' }).tap()
+    await expect(page.getByRole('button', { name: 'Detener' })).toBeEnabled()
+    expect(await controls.evaluate((c) => c.mic.stopped)).toBe(false)
+    await inbox.tap()
+    await page.getByRole('button', { name: 'Descartar y salir' }).tap()
+    await expect(page.getByRole('heading', { name: 'Bandeja de entrada' })).toBeVisible()
+    await expect.poll(() => controls.evaluate((c) => c.calls)).toEqual(['screen', 'release'])
+    expect(await controls.evaluate((c) => c.mic.stopped)).toBe(true)
+  })
 
   test('keeps only a visible recording awake and reports system revocation', async ({ page }) => {
     const controls = await recordingControls(page)

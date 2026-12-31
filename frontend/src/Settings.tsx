@@ -9,9 +9,12 @@ import {
   ChevronRight,
   CirclePlay,
   FolderLock,
+  Inbox,
   KeyRound,
   Mail,
+  Mic,
   Newspaper,
+  PenLine,
   RotateCw,
   UserPlus,
   UserRound,
@@ -22,6 +25,7 @@ import { IdentityFields } from './Auth'
 import { RoleOptions, ShareWarning } from './Backlogs'
 import { useMobileLayout } from './ContextMenu'
 import { DataTransfer } from './DataTransfer'
+import { saveStartScreen, startScreen } from './launch'
 import { audioSize, messages, useLocale } from './locale'
 import { PasswordDialog, PasswordField, PasswordSettings } from './Passwords'
 import { AccountRow, QuotaSummary } from './Quotas'
@@ -238,6 +242,61 @@ function AccountSettings() {
   )
 }
 
+function QuickCaptureSettings() {
+  const { t } = useLocale()
+  const { user } = useWorkspace()
+  const [start, setStart] = useState(() => startScreen(user.id))
+  const [error, setError] = useState(false)
+  const options = [
+    ['/', t.nav.inbox],
+    ['/capture', t.quick.title],
+    ['/capture/record', t.quick.recorder],
+    ['last', t.quick.last],
+  ] as const
+  return (
+    <>
+      <h2>{t.quick.title}</h2>
+      <div className="setting quick-start">
+        <label htmlFor="start-screen">{t.quick.start}</label>
+        <select
+          id="start-screen"
+          value={start}
+          aria-describedby="start-hint"
+          onChange={(event) => {
+            const [screen] = options[event.currentTarget.selectedIndex]
+            if (!saveStartScreen(user.id, screen)) return setError(true)
+            setError(false)
+            setStart(screen)
+          }}
+        >
+          {options.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <small id="start-hint">{t.quick.startHint}</small>
+        <Alert error={error ? 'start_unavailable' : null} />
+      </div>
+      <details className="quick-shortcuts">
+        <summary>{t.quick.shortcuts}</summary>
+        <p>{t.quick.shortcutsHint}</p>
+        <div className="actions wrap">
+          <Link to="/capture/record">
+            <Mic /> {t.quick.record}
+          </Link>
+          <Link to="/capture/write">
+            <PenLine /> {t.capture.write}
+          </Link>
+          <Link to="/">
+            <Inbox /> {t.quick.inbox}
+          </Link>
+        </div>
+      </details>
+    </>
+  )
+}
+
 function CaptureSettings() {
   const { locale, t } = useLocale()
   const { user, status } = useWorkspace()
@@ -247,6 +306,7 @@ function CaptureSettings() {
   })
   return (
     <>
+      <QuickCaptureSettings />
       <h2>{t.settings.aiUsage}</h2>
       <p>{t.settings.reset(reset)}</p>
       <QuotaSummary quota={user.ai_quota} />
