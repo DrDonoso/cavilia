@@ -1,0 +1,20 @@
+{
+  "type": "new",
+  "audience": "all",
+  "en": {
+    "title": "Recover your account",
+    "body": "In Settings → Account, change your password and, when email is enabled, verify a recovery address. If you forget your password, request a link at sign-in or ask your administrator if email isn’t available. Repeated failed attempts now trigger a short wait."
+  },
+  "es": {
+    "title": "Recupera tu cuenta",
+    "body": "En Ajustes → Cuenta puedes cambiar la contraseña y, si hay servicio de correo, verificar una dirección de recuperación. Si olvidas la contraseña, pide un enlace al iniciar sesión o al administrador si no dispones de correo. Tras varios intentos fallidos tendrás que esperar antes de volver a probar."
+  },
+  "de": {
+    "title": "Dein Konto wiederherstellen",
+    "body": "Unter Einstellungen → Konto kannst du dein Passwort ändern und bei aktiviertem E-Mail-Versand eine Adresse zur Wiederherstellung bestätigen. Hast du dein Passwort vergessen, fordere bei der Anmeldung einen Link an oder wende dich an deinen Administrator. Nach mehreren Fehlversuchen musst du kurz warten."
+  },
+  "fr": {
+    "title": "Récupérez votre compte",
+    "body": "Dans Paramètres → Compte, modifiez votre mot de passe et, si l’envoi d’e-mails est activé, vérifiez une adresse de récupération. En cas d’oubli, demandez un lien à la connexion ou à votre administrateur si vous n’avez pas d’adresse vérifiée. Après plusieurs échecs, un délai s’applique."
+  }
+}

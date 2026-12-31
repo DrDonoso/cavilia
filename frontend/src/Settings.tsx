@@ -18,11 +18,12 @@ import {
   X,
 } from 'lucide-react'
 import { api, sessionQuery, startGoogle, type Account, type Models, type Status } from './api/client'
-import { IdentityFields, PasswordField } from './Auth'
+import { IdentityFields } from './Auth'
 import { RoleOptions, ShareWarning } from './Backlogs'
 import { useMobileLayout } from './ContextMenu'
 import { DataTransfer } from './DataTransfer'
 import { audioSize, messages, useLocale } from './locale'
+import { PasswordDialog, PasswordField, PasswordSettings } from './Passwords'
 import { AccountRow, QuotaSummary } from './Quotas'
 import { Alert, Dialog, Language, LanguageOptions, Loading, useAction } from './ui'
 import { useWorkspace } from './workspace'
@@ -199,6 +200,7 @@ function AccountSettings() {
         </span>
         {user.is_admin && <span className="tag">{t.settings.administrator}</span>}
       </div>
+      <PasswordSettings />
       <div className="setting">
         {t.common.language}
         <Language
@@ -297,6 +299,7 @@ export function Administration() {
   const { user, status } = useWorkspace()
   const { locale, t } = useLocale()
   const [dialog, setDialog] = useState<'user' | 'invite' | null>(null)
+  const [reset, setReset] = useState<Account>()
   const action = useAction()
   const accounts = useQuery({
     queryKey: ['accounts', user.id],
@@ -344,7 +347,11 @@ export function Administration() {
       <Alert error={accounts.isError || invitations.isError ? 'offline' : action.error} />
       {accounts.isPending && <Loading />}
       {accounts.data?.map((u) => (
-        <AccountRow account={u} key={u.id} />
+        <AccountRow
+          account={u}
+          key={u.id}
+          onReset={u.has_password && (status.smtp !== 'ready' || !u.email) ? () => setReset(u) : undefined}
+        />
       ))}
       {Boolean(invitations.data?.length) && <h2>{t.admin.invitations}</h2>}
       {invitations.data?.map((i) => (
@@ -399,6 +406,7 @@ export function Administration() {
         </div>
       ))}
       {dialog && <AccountDialog invite={dialog === 'invite'} close={() => setDialog(null)} reload={reload} />}
+      {reset && <PasswordDialog target={reset} close={() => setReset(undefined)} />}
     </section>
   )
 }

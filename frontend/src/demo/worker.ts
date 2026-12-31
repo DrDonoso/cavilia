@@ -33,6 +33,7 @@ const audio = new Map<number, Blob>()
 const importedShared = new Set<number>()
 const sent = new Map<string, Capture>()
 const invitations: Models['InviteView'][] = []
+const resetLinks = new Map<number, { token: string; expires: number }>()
 const members = new Map<number, Models['Collaborator'][]>([
   [2, [{ id: 2, username: 'sam', name: 'Sam Mora', role: 'editor' }]],
 ])
@@ -322,6 +323,15 @@ async function backlogApi(request: Request, id: number, sub: string, target: str
 async function adminApi(request: Request, sub: string, id: number, part: string, action: string) {
   if (!user.is_admin) return fail('forbidden', 403)
   if (sub === 'users') {
+    if (part === 'password-reset' && request.method === 'POST') {
+      const person = people.find((p) => p.id === id)
+      if (!person) return fail('not_found', 404)
+      if (!person.has_password || (status.smtp === 'ready' && person.email))
+        return fail('manual_reset_unavailable', 409)
+      const token = crypto.randomUUID()
+      resetLinks.set(id, { token, expires: Date.now() + 30 * 60_000 })
+      return HttpResponse.json({ url: `${location.origin}/reset-password#${token}` })
+    }
     if (part === 'ai-quota') {
       const person = people.find((p) => p.id === id)
       if (!person) return fail('not_found', 404)
@@ -400,6 +410,26 @@ export const worker = setupWorker(
     if (area === 'auth') {
       if (key === 'status') return HttpResponse.json(status)
       if (key === 'logout') return ok()
+      // The demo has no credentials or external mail. Never persist submitted passwords.
+      if (key === 'password' && !sub && method === 'PUT') return HttpResponse.json(user)
+      if (key === 'password' && sub === 'forgot' && method === 'POST')
+        return status.smtp === 'ready' ? ok() : fail('smtp_unavailable', 409)
+      if (key === 'password' && sub === 'reset' && method === 'POST') {
+        const body = await request.json()
+        if (!body || typeof body !== 'object' || !('token' in body)) return fail('invalid_input', 422)
+        for (const [userId, link] of resetLinks) {
+          if (link.token === body.token && link.expires > Date.now()) {
+            resetLinks.delete(userId)
+            return ok()
+          }
+        }
+        return fail('invalid_account_link')
+      }
+      if (key === 'email' && method === 'POST') {
+        if (sub === 'verify') return fail('invalid_account_link')
+        if (status.smtp !== 'ready') return fail('smtp_unavailable', 409)
+        return user.email ? fail('account_exists', 409) : ok()
+      }
       if (key === 'profile') {
         user.locale = ((await request.json()) as Models['Profile']).locale
         return HttpResponse.json(user)

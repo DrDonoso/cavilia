@@ -27,6 +27,7 @@ SortField = Literal[
 ]
 SortDirection = Literal["asc", "desc"]
 CaptureState = Literal["queued", "processing", "failed", "manual", "ready"]
+LinkPurpose = Literal["reset", "verify_email"]
 
 
 def now() -> datetime:
@@ -59,6 +60,7 @@ class User(Base):
     name: Mapped[str]
     email: Mapped[str | None] = mapped_column(unique=True)
     password_hash: Mapped[str | None]
+    password_version: Mapped[int] = mapped_column(server_default="0")
     google_subject: Mapped[str | None] = mapped_column(unique=True)
     is_admin: Mapped[bool] = mapped_column(default=False)
     locale: Mapped[Locale] = mapped_column(String)
@@ -95,6 +97,30 @@ class LoginSession(Base):
     digest: Mapped[str] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     expires_at: Mapped[datetime]
+
+
+class LoginLimit(Base):
+    __tablename__ = "login_limits"
+
+    key: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    failures: Mapped[int]
+    failed_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class AccountLink(Base):
+    __tablename__ = "account_links"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    purpose: Mapped[LinkPurpose] = mapped_column(String, primary_key=True)
+    digest: Mapped[str] = mapped_column(unique=True)
+    email: Mapped[str | None]
+    expires_at: Mapped[datetime]
+    active: Mapped[bool]
 
 
 class DataImport(Base):

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AudioLines, Play, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { AudioLines, KeyRound, Play, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { api, sessionQuery, type Account, type Models, type Status } from './api/client'
 import { decimalInput, useLocale } from './locale'
 import { Alert, Dialog, useAction } from './ui'
@@ -53,7 +53,7 @@ export function QuotaSummary({ quota }: { quota: Models['QuotaView'] }) {
   )
 }
 
-export function AccountRow({ account }: { account: Account }) {
+export function AccountRow({ account, onReset }: { account: Account; onReset?: () => void }) {
   const { t, locale } = useLocale()
   const { user, notify } = useWorkspace()
   const [editing, edit] = useState(false)
@@ -88,6 +88,16 @@ export function AccountRow({ account }: { account: Account }) {
           </small>
         </span>
         {account.is_admin && <span className="tag">{t.settings.administrator}</span>}
+        {onReset && (
+          <button
+            className="secondary small"
+            aria-label={t.access.resetFor(name)}
+            aria-haspopup="dialog"
+            onClick={onReset}
+          >
+            <KeyRound /> {t.access.reset}
+          </button>
+        )}
         <button
           className="secondary small"
           disabled={action.pending}

@@ -26,6 +26,18 @@ Vite proxies `/api` and `/health` to the local API. For Google and invitation te
 
 The browser sends a UUID with each text or binary audio capture. Retrying a request with that UUID returns the original row for that user. Authenticated writes use the session cookie and the `X-Cavilia: 1` header. The API does not enable cross-origin access. Original files are stored under `AUDIO_DIR` (default `data/audio`), never in the static tree.
 
+### Local authentication
+
+Migration `0009` adds `login_limits`, `account_links` and `users.password_version`. `POST /api/auth/login` normalizes the username, locks the account through session creation and checks the current wait before using Argon2. Failures five and up return `429 login_limited` with `Retry-After` in seconds (60, 120, 240, 480, then 900). Attempts during a wait do not extend it. A success clears the matching counter; failures expire after an idle hour. Unknown names use bounded, keyed buckets separate from accounts. Unknown names and Google-only accounts still perform a dummy password check. Each process admits six login checks and runs at most two Argon2 operations at once.
+
+The signed `cavilia_device` cookie lasts 30 days and survives logout. It selects an independent failure counter for that account and password version; it is **not** a session. `PUT /api/auth/password`, `POST /api/auth/email` and `POST /api/admin/users/{id}/password-reset` require the acting user's current password with the same limits. A password change rotates the current session. A reset, including `python -m cavilia.reset_admin`, creates no session. Both revoke prior sessions, device recognition, limits and account links for that user.
+
+`User.email` contains only verified addresses. A new address stays on the pending verification link until `POST /api/auth/email/verify`. `POST /api/auth/password/forgot` requires ready SMTP and returns 204 before looking up the username or email and delivering in the background. Resends are limited per account (five minutes for recovery, one for verification). SMTP failures leave the link inactive. Administrators can generate a manual link only if SMTP isn't ready or the local account has no address. Accounts without a local password have `has_password: false` and cannot acquire one through recovery.
+
+Use `PUBLIC_URL` for `/reset-password#…` and `/verify-email#…`. The client removes the fragment from history and only submits the token after explicit confirmation. Store the digest, not the token. A new link replaces the previous one for that purpose. Both expire after 30 minutes; consumption rechecks the link under the user lock and commits with the change. Email and manual recovery use the same `POST /api/auth/password/reset` endpoint.
+
+### Workspace
+
 Migration `0006` leaves existing accounts out of automatic onboarding. For new accounts, `GET /api/auth/status` returns `onboarding_pending` until the inbox calls `POST /api/onboarding/start`. Only the first caller receives `true`, even across devices. The practice content stays in the dialog, separate from workspace data. Replaying the guide from Settings doesn't reset the flag or the account's release notes.
 
 `GET /api/backlogs` applies the account's saved order only to currently visible backlogs, then appends unranked ones by ID. `PUT /api/backlogs/order` takes `{"ids": [...]}` with every visible backlog exactly once, including read-only memberships. If the set has changed, the client refreshes the list after a 409. Reordering never edits a backlog or its members.
