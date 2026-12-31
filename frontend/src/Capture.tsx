@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, useBlocker } from 'react-router-dom'
 import {
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   AudioLines,
   Clock3,
@@ -10,6 +14,7 @@ import {
   Mic,
   NotebookPen,
   Paperclip,
+  PenLine,
   Plus,
   RotateCw,
   Square,
@@ -20,9 +25,10 @@ import {
 } from 'lucide-react'
 import { api, clientId, type Capture } from './api/client'
 import { ActionMenu, useContextMenu } from './ContextMenu'
+import { rememberScreen, type CapturePath } from './launch'
 import { audioSize, useLocale } from './locale'
 import { SwipeRow } from './SwipeRow'
-import { Alert, ConfirmDelete, useAction } from './ui'
+import { Alert, Brand, ConfirmDelete, Dialog, useAction, useNotice } from './ui'
 import { useWorkspace } from './workspace'
 
 function stopTracks(stream: MediaStream) {
@@ -77,25 +83,22 @@ function useScreenWakeLock(recording: boolean) {
   return state
 }
 
-export function CaptureBox({ onSave }: { onSave?: () => void }) {
-  const { status, notify, refresh } = useWorkspace()
+function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
   const { t, locale } = useLocale()
   const action = useAction()
   const [text, setText] = useState('')
   const [audio, setAudio] = useState<{ file: Blob; interrupted: boolean } | null>(null)
   const file = audio?.file
-  const [preview, setPreview] = useState('')
   const [recordedBytes, setRecordedBytes] = useState<number | null>(null)
   const recording = recordedBytes !== null
   const wakeLock = useScreenWakeLock(recording)
   const [waiting, setWaiting] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const requestId = useRef('')
-  const input = useRef<HTMLInputElement>(null)
   const recorder = useRef<{ stream: MediaStream; stop: () => void } | null>(null)
   const mounted = useRef(true)
   const bytes = file?.size ?? recordedBytes
-  const limit = audioSize(status.max_audio_bytes, locale)
+  const limit = audioSize(maxBytes, locale)
 
   useEffect(() => {
     mounted.current = true
@@ -110,21 +113,14 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
     const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 500)
     return () => clearInterval(timer)
   }, [recording])
-  useEffect(() => {
-    if (!file) return
-    const url = URL.createObjectURL(file)
-    setPreview(url)
-    return () => URL.revokeObjectURL(url)
-  }, [file])
 
   function selectAudio(blob: Blob | null, interrupted = false) {
     requestId.current = ''
-    if (blob && (blob.size > status.max_audio_bytes || !blob.size)) {
+    if (blob && (blob.size > maxBytes || !blob.size)) {
       action.setError(blob.size ? 'audio_too_large' : 'invalid_audio')
       return
     }
     action.setError(null)
-    setPreview('')
     setAudio(blob ? { file: blob, interrupted } : null)
   }
   async function record() {
@@ -162,7 +158,7 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
         size += event.data.size
         if (active.state !== 'recording') return
         setRecordedBytes(size)
-        if (size >= status.max_audio_bytes) stop()
+        if (size >= maxBytes) stop()
       }
       active.onerror = () => {
         // MediaRecorder can deliver one last chunk between error and stop.
@@ -198,11 +194,83 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
       else await api('/captures/text', 'POST', { request_id: requestId.current, text })
       setText('')
       selectAudio(null)
-      await refresh()
-      notify(t.capture.saved)
-      onSave?.()
+      await onSaved()
     })
   }
+  return {
+    text,
+    write(value: string) {
+      requestId.current = ''
+      setText(value)
+      action.setError(null)
+    },
+    file,
+    interrupted: audio?.interrupted,
+    selectAudio,
+    elapsed,
+    recording,
+    wakeLock,
+    waiting,
+    record,
+    stop: () => recorder.current?.stop(),
+    limit,
+    size: bytes === null ? null : t.capture.size(audioSize(bytes, locale), limit),
+    error: action.error,
+    pending: action.pending,
+    canSend,
+    send,
+  }
+}
+
+type Draft = ReturnType<typeof useCapture>
+
+function AttachAudio({ draft, quick = false }: { draft: Draft; quick?: boolean }) {
+  const { t } = useLocale()
+  const input = useRef<HTMLInputElement>(null)
+  const label = quick ? t.quick.attach : t.capture.upload
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="audio/*,.webm,.m4a,.ogg,.flac"
+        hidden
+        onChange={({ currentTarget }) => {
+          const file = currentTarget.files?.item(0)
+          currentTarget.value = ''
+          if (file) draft.selectAudio(file)
+        }}
+      />
+      <button
+        className={quick ? 'secondary' : 'quiet small'}
+        disabled={draft.waiting}
+        title={`${label} · ${draft.limit}`}
+        aria-label={label}
+        onClick={() => input.current?.click()}
+      >
+        <Paperclip />
+        <span className={quick ? undefined : 'upload-label'}>{label}</span>
+      </button>
+    </>
+  )
+}
+
+function AudioPreview({ file }: { file: Blob }) {
+  const player = useRef<HTMLAudioElement>(null)
+  useEffect(() => {
+    // Never expose a document MIME type on a same-origin preview URL. Upload the original unchanged.
+    const media = /^(audio|video)\//.test(file.type) || file.type === 'application/ogg'
+    const preview = file.slice(0, file.size, media ? file.type : 'application/octet-stream')
+    const url = URL.createObjectURL(preview)
+    player.current!.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return <audio ref={player} controls />
+}
+
+function CaptureEditor({ draft, quick = false }: { draft: Draft; quick?: boolean }) {
+  const { t } = useLocale()
+  const { recording, elapsed, file, text, waiting, pending, error, send } = draft
   return (
     <div className={`capture-box ${recording ? 'recording' : ''}`}>
       {recording ? (
@@ -216,26 +284,27 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
               <i key={i} style={{ animationDelay: `${-i * 0.17}s` }} />
             ))}
           </div>
-          <button className="stop small" onClick={() => recorder.current?.stop()}>
+          <button className="stop small" onClick={draft.stop}>
             <Square fill="currentColor" />
             {t.capture.stop}
           </button>
         </div>
       ) : file ? (
         <div className="record-preview">
-          <audio controls src={preview || undefined} />
+          <AudioPreview file={file} />
           <button
             className="icon"
-            onClick={() => selectAudio(null)}
+            onClick={() => draft.selectAudio(null)}
             aria-label={t.capture.discardAudio}
-            disabled={action.pending}
+            disabled={pending}
           >
             <X />
           </button>
         </div>
       ) : (
         <textarea
-          rows={2}
+          rows={quick ? 5 : 2}
+          autoFocus={quick}
           maxLength={100000}
           aria-label={t.capture.write}
           placeholder={t.capture.placeholder}
@@ -243,61 +312,38 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') send()
           }}
-          onChange={(e) => {
-            requestId.current = ''
-            setText(e.target.value)
-            action.setError(null)
-          }}
-          disabled={action.pending || waiting}
+          onChange={(e) => draft.write(e.target.value)}
+          disabled={pending || waiting}
         />
       )}
-      {(audio?.interrupted || (recording && wakeLock === 'unavailable')) && (
+      {(draft.interrupted || (recording && draft.wakeLock === 'unavailable')) && (
         <span className="tag incomplete" role="status">
           <TriangleAlert size={14} />
-          {audio?.interrupted ? t.capture.interrupted : t.capture.screenMayLock}
+          {draft.interrupted ? t.capture.interrupted : t.capture.screenMayLock}
         </span>
       )}
-      <Alert error={action.error} />
+      <Alert error={error} />
       <div className="capture-bar">
-        {recording && wakeLock === 'active' && (
+        {recording && draft.wakeLock === 'active' && (
           <span className="tag ready" role="status">
             <Sun size={14} />
             {t.capture.screenAwake}
           </span>
         )}
-        {!file && !recording && !text && (
+        {!quick && !file && !recording && !text && (
           <>
-            <button className="soft small" onClick={record} disabled={waiting}>
+            <button className="soft small" onClick={draft.record} disabled={waiting}>
               {waiting ? <LoaderCircle className="spin" /> : <Mic />}
               {t.capture.record}
             </button>
-            <input
-              ref={input}
-              type="file"
-              accept="audio/*,.webm,.m4a,.ogg,.flac"
-              hidden
-              onChange={(e) => {
-                selectAudio(e.target.files?.[0] ?? null)
-                e.target.value = ''
-              }}
-            />
-            <button
-              className="quiet small"
-              disabled={waiting}
-              title={`${t.capture.upload} · ${limit}`}
-              aria-label={t.capture.upload}
-              onClick={() => input.current?.click()}
-            >
-              <Paperclip />
-              <span className="upload-label">{t.capture.upload}</span>
-            </button>
+            <AttachAudio draft={draft} />
           </>
         )}
         <div className="capture-info right">
-          {bytes !== null ? (
-            t.capture.size(audioSize(bytes, locale), limit)
-          ) : action.error === 'audio_too_large' ? (
-            limit
+          {draft.size !== null ? (
+            draft.size
+          ) : error === 'audio_too_large' ? (
+            draft.limit
           ) : (
             <>
               <Lock size={13} />
@@ -306,13 +352,134 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
           )}
         </div>
         {!recording && (
-          <button className="send" aria-label={t.capture.send} disabled={!canSend} onClick={send}>
-            {action.pending ? <LoaderCircle className="spin" /> : <ArrowUp />}
+          <button className="send" aria-label={t.capture.send} disabled={!draft.canSend} onClick={send}>
+            {quick && t.capture.send}
+            {pending ? <LoaderCircle className="spin" /> : <ArrowUp />}
           </button>
         )}
       </div>
-      {import.meta.env.MODE === 'demo' && <small className="demo-info">{t.capture.demoHint}</small>}
+      {!quick && import.meta.env.MODE === 'demo' && <small className="demo-info">{t.capture.demoHint}</small>}
     </div>
+  )
+}
+
+export function CaptureBox({ onSave }: { onSave?: () => void }) {
+  const { status, notify, refresh } = useWorkspace()
+  const { t } = useLocale()
+  const draft = useCapture(status.max_audio_bytes, async () => {
+    await refresh()
+    notify(t.capture.saved)
+    onSave?.()
+  })
+  return <CaptureEditor draft={draft} />
+}
+
+export function QuickCapture({
+  path,
+  userId,
+  maxBytes,
+  offline,
+}: {
+  path: CapturePath
+  userId: number
+  maxBytes: number
+  offline: boolean
+}) {
+  const { t } = useLocale()
+  const { notify, notice } = useNotice()
+  const client = useQueryClient()
+  const draft = useCapture(maxBytes, () => {
+    client.removeQueries({ queryKey: ['workspace', userId], type: 'inactive' })
+    notify(t.capture.saved)
+  })
+  const { file, recording, waiting, text, pending, error } = draft
+  const dirty = Boolean(file || recording || text)
+  const blocker = useBlocker(dirty)
+  const showMic = path !== '/capture/write' && !recording && !file
+  const title = {
+    '/capture': t.quick.title,
+    '/capture/record': t.quick.recorder,
+    '/capture/write': t.capture.write,
+  }[path]
+  const prompt = path === '/capture' ? t.capture.placeholder : title
+
+  useLayoutEffect(() => {
+    document.title = `${title} · Cavilia`
+    rememberScreen(userId, path)
+  }, [userId, path, title])
+  useEffect(() => {
+    if (!dirty || pending) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, pending])
+  useEffect(() => {
+    if (!dirty && blocker.state === 'blocked') blocker.proceed()
+  }, [blocker, dirty])
+
+  return (
+    <main className="quick-capture">
+      <header>
+        <Brand />
+        {import.meta.env.MODE === 'demo' && <span className="demo-label">{t.nav.demo}</span>}
+      </header>
+      <section>
+        <h1>{recording ? t.quick.recording : file ? t.quick.review : prompt}</h1>
+        <Alert error={offline && !error ? 'offline' : null} />
+        {showMic ? (
+          <>
+            <button className="quick-mic" onClick={draft.record} disabled={waiting}>
+              <span>{waiting ? <LoaderCircle className="spin" /> : <Mic />}</span>
+              {waiting ? t.quick.waiting : t.quick.tap}
+            </button>
+            <Alert error={error} />
+            {error === 'audio_too_large' && (
+              <small>{t.settings.audioLimit} · {draft.limit}</small>
+            )}
+            {(path === '/capture' || error) && (
+              <div className="quick-choices">
+                <Link className="secondary" to="/capture/write" replace>
+                  <PenLine /> {t.quick.write}
+                </Link>
+                <AttachAudio draft={draft} quick />
+              </div>
+            )}
+            <small className="quick-private">
+              <Lock size={14} /> {t.note.privateInbox}
+            </small>
+          </>
+        ) : (
+          <CaptureEditor draft={draft} quick />
+        )}
+        {path !== '/capture' && !recording && !file && (
+          <Link className="quiet" to="/capture" replace>
+            <ArrowLeft size={16} /> {t.quick.title}
+          </Link>
+        )}
+        {import.meta.env.MODE === 'demo' && <small className="demo-info">{t.capture.demoHint}</small>}
+      </section>
+      <footer>
+        <Link to="/">
+          <Inbox size={18} /> {t.quick.inbox} <ArrowRight size={16} />
+        </Link>
+      </footer>
+      {notice}
+      {blocker.state === 'blocked' && dirty && (
+        <Dialog title={t.quick.discard} onClose={blocker.reset}>
+          <div className="stack">
+            <p>{t.quick.discardHint}</p>
+            <div className="actions end wrap">
+              <button className="quiet" onClick={blocker.reset}>
+                {t.common.cancel}
+              </button>
+              <button className="secondary danger" disabled={pending} onClick={blocker.proceed}>
+                {t.quick.leave}
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </main>
   )
 }
 

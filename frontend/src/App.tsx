@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -9,6 +9,7 @@ import {
   Inbox,
   LogOut,
   Menu,
+  Mic,
   PanelLeft,
   Plus,
   Search,
@@ -17,9 +18,9 @@ import {
   X,
 } from 'lucide-react'
 import { api, sessionQuery, type Account, type Backlog, type Capture, type Note, type Status } from './api/client'
-import { Auth } from './Auth'
-import { browserLocale, LocaleContext, useLocale } from './locale'
-import { Alert, Brand, Dialog, Loading, Notice, useAction } from './ui'
+import { rememberScreen } from './launch'
+import { useLocale } from './locale'
+import { Alert, Brand, Dialog, LoadError, Loading, useAction, useNotice } from './ui'
 import { WorkspaceContext, type EditorTarget, useWorkspace } from './workspace'
 import { CaptureBox, Originals } from './Capture'
 import { Library, NoteEditor, SearchDialog } from './Library'
@@ -29,71 +30,22 @@ import { PullToRefresh } from './PullToRefresh'
 import { Administration, Settings } from './Settings'
 import { WhatsNew } from './whatsNew/WhatsNew'
 
-export function App() {
-  const [language, setLanguage] = useState(browserLocale)
-  const session = useQuery(sessionQuery)
-  const { pathname } = useLocation()
-  const link = pathname === '/reset-password' ? 'reset' : pathname === '/verify-email' ? 'verify' : null
-  const locale = session.data?.user?.locale ?? language
-  useEffect(() => {
-    document.documentElement.lang = locale
-  }, [locale])
-  useEffect(() => {
-    const expired = () => window.location.replace('/?auth_error=login_required')
-    window.addEventListener('cavilia:expired', expired)
-    return () => window.removeEventListener('cavilia:expired', expired)
-  }, [])
-
-  return (
-    <LocaleContext.Provider value={locale}>
-      {!session.data ? (
-        session.isError ? (
-          <LoadError retry={session.refetch} />
-        ) : (
-          <Loading />
-        )
-      ) : session.data.user && !link ? (
-        <Workspace
-          key={session.data.user.id}
-          user={session.data.user}
-          status={session.data}
-          sessionError={session.isError}
-        />
-      ) : (
-        <Auth
-          status={session.data}
-          link={link}
-          onLocale={setLanguage}
-          onSuccess={async () => {
-            await session.refetch({ throwOnError: true })
-          }}
-        />
-      )}
-    </LocaleContext.Provider>
-  )
-}
-
-function LoadError({ retry }: { retry: () => void }) {
-  const { t } = useLocale()
-  return (
-    <div className="loading">
-      <Alert error="offline" />
-      <button className="secondary" onClick={() => retry()}>
-        {t.common.retry}
-      </button>
-    </div>
-  )
-}
-
-function Workspace({ status, user, sessionError }: { status: Status; user: Account; sessionError: boolean }) {
+export default function Workspace({
+  status,
+  user,
+  sessionError,
+}: {
+  status: Status
+  user: Account
+  sessionError: boolean
+}) {
   const [capture, showCapture] = useState(false)
   const [search, showSearch] = useState(false)
   const [note, setNote] = useState<EditorTarget | null>(null)
   const [editor, setEditor] = useState<{ backlog?: Backlog; tab?: 'details' | 'members' | 'columns' } | null>(
     null,
   )
-  const [toast, setToast] = useState('')
-  const timer = useRef<number>(undefined)
+  const { notify, notice } = useNotice()
   const data = useQuery({
     queryKey: ['workspace', user.id],
     queryFn: async () => {
@@ -121,17 +73,9 @@ function Workspace({ status, user, sessionError }: { status: Status; user: Accou
       }
     }
     window.addEventListener('keydown', handle)
-    return () => {
-      window.removeEventListener('keydown', handle)
-      clearTimeout(timer.current)
-    }
+    return () => window.removeEventListener('keydown', handle)
   }, [])
   if (!data.data) return data.isError ? <LoadError retry={data.refetch} /> : <Loading />
-  function notify(message: string) {
-    clearTimeout(timer.current)
-    setToast(message)
-    timer.current = window.setTimeout(() => setToast(''), 3200)
-  }
   return (
     <WorkspaceContext.Provider
       value={{
@@ -153,14 +97,14 @@ function Workspace({ status, user, sessionError }: { status: Status; user: Accou
       />
       {note && <NoteEditor target={note} close={() => setNote(null)} />}
       {editor && <BacklogDialog {...editor} close={() => setEditor(null)} />}
-      {capture && <QuickCapture close={() => showCapture(false)} />}
+      {capture && <CaptureDialog close={() => showCapture(false)} />}
       {search && <SearchDialog close={() => showSearch(false)} />}
-      {toast && <Notice message={toast} />}
+      {notice}
     </WorkspaceContext.Provider>
   )
 }
 
-function QuickCapture({ close }: { close: () => void }) {
+function CaptureDialog({ close }: { close: () => void }) {
   const { t } = useLocale()
   return (
     <Dialog title={t.capture.quick} onClose={close}>
@@ -199,11 +143,16 @@ function Shell({
     captures.filter((c) => c.state !== 'ready').length
   const pages = [
     { to: '/', icon: Inbox, label: t.nav.inbox },
+    { to: '/capture', icon: Mic, label: t.quick.title },
     { to: '/notes', icon: Files, label: t.nav.allNotes },
     { to: '/originals', icon: AudioLines, label: t.nav.originals },
     { to: '/archive', icon: Archive, label: t.nav.archive },
   ]
   const page = pages.find((item) => item.to === location.pathname)
+  const current = selected ? `/b/${selected.id}` : page?.to
+  useLayoutEffect(() => {
+    if (current) rememberScreen(user.id, current)
+  }, [current, user.id])
   const title =
     selected?.title ?? page?.label ?? (location.pathname === '/admin' ? t.nav.admin : t.nav.settings)
   useEffect(() => {
@@ -378,6 +327,8 @@ function Shell({
               element={
                 selected ? (
                   <Library key={selected.id} mode="backlog" backlog={selected} />
+                ) : location.state === 'pwa-launch' ? (
+                  <Navigate replace to="/" />
                 ) : (
                   <Alert error="not_found" />
                 )

@@ -1,6 +1,85 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
+test('quick capture retries a lost response and saves consecutive ideas without fetching the workspace', async ({
+  page,
+}) => {
+  const reads = new Set<string>()
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (request.method() === 'GET' && pathname.startsWith('/api/')) reads.add(pathname)
+  })
+  await page.goto('/capture/write')
+  const input = page.getByRole('textbox', { name: 'Write an idea' })
+  const send = page.getByRole('button', { name: 'Send capture' })
+  const inbox = page.getByRole('link', { name: 'View inbox' })
+  await expect(input).toBeFocused()
+  await input.fill('Try a folding sketchbook')
+  await inbox.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await page.evaluate(() => {
+    const original = window.fetch
+    window.fetch = async (...args) => {
+      const response = await original(...args)
+      if (args[0] === '/api/captures/text') {
+        window.fetch = original
+        throw new TypeError('Lost the response after saving')
+      }
+      return response
+    }
+  })
+  await send.click()
+  await expect(page.getByRole('alert')).toContainText('Unable to reach')
+  await expect(input).toHaveValue('Try a folding sketchbook')
+  await send.click()
+  await expect(page.getByRole('status')).toContainText('Saved to your private inbox')
+  await expect(input).toHaveValue('')
+  await input.fill('Pack the blue pencil')
+  await input.press('Control+Enter')
+  await expect(input).toHaveValue('')
+  await expect(page).toHaveURL('/capture/write')
+  expect([...reads]).toEqual(['/api/auth/status'])
+  await inbox.click()
+  await expect(page.getByText('Try a folding sketchbook')).toHaveCount(1)
+  await expect(page.getByText('Pack the blue pencil')).toBeVisible()
+})
+
+test('the capture dialog stays in the backlog and the quick page refreshes the inbox on return', async ({
+  page,
+}) => {
+  await page.goto('/b/1')
+  await page.getByRole('button', { name: 'Capture', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox').fill('New paper sizes')
+  await dialog.getByRole('button', { name: 'Send capture' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL('/b/1')
+  await page.getByRole('link', { name: 'Quick capture' }).click()
+  await page.getByRole('link', { name: 'Write' }).click()
+  await page.getByRole('textbox').fill('Small pencil case')
+  await page.getByRole('button', { name: 'Send capture' }).click()
+  await expect(page.getByRole('status')).toContainText('Saved')
+  await page.getByRole('link', { name: 'View inbox' }).click()
+  await expect(page.getByText('Small pencil case')).toBeVisible()
+  await expect(page.getByText('New paper sizes')).toBeVisible()
+})
+
+test('a failed start screen change reports the error and keeps the previous selection', async ({ page }) => {
+  await page.goto('/settings/capture')
+  const start = page.getByRole('combobox', { name: 'Start screen' })
+  await expect(start).toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError')
+      },
+    })
+  })
+  await start.selectOption({ label: 'Voice recorder' })
+  await expect(page.getByRole('alert')).toContainText('Couldn’t save the start screen')
+  await expect(start).toHaveValue('/')
+})
+
 test('settings tabs support keyboard navigation, direct links and the existing news dialog', async ({ page }) => {
   await page.goto('/settings')
   const tabs = page.getByRole('tablist', { name: 'Settings' })

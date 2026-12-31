@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Check, KeyRound, Link2Off, LockKeyhole, MailCheck } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, startGoogle, type Locale, type Status } from './api/client'
+import { loginDestination } from './launch'
 import { useLocale } from './locale'
 import { PasswordAlert, PasswordField, usePasswordAction } from './Passwords'
 import { Alert, Brand, Language, useAction } from './ui'
@@ -121,7 +122,7 @@ function SignIn({ status, onSuccess }: { status: Status; onSuccess: () => Promis
       if (setup) await api('/auth/setup', 'POST', { ...identity, password, locale })
       else if (invite) await api('/auth/accept', 'POST', { ...profile, password, locale, token })
       else await api('/auth/login', 'POST', { username: profile.username, password })
-      navigate('/', { replace: true })
+      navigate(create ? '/' : loginDestination(location), { replace: true })
       await onSuccess()
     })
   }

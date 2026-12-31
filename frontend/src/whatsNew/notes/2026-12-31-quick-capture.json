@@ -1,0 +1,20 @@
+{
+  "type": "new",
+  "audience": "all",
+  "en": {
+    "title": "Quick capture",
+    "body": "Record, write or attach audio without waiting for your inbox. Choose Quick capture in the sidebar or set it as the installed app’s start screen in Settings → Capture and AI."
+  },
+  "es": {
+    "title": "Captura rápida",
+    "body": "Graba, escribe o adjunta un audio sin esperar a que cargue la bandeja. Abre Captura rápida desde el menú lateral o elígela como pantalla de inicio de la aplicación instalada en Ajustes → Captura e IA."
+  },
+  "de": {
+    "title": "Schnellerfassung",
+    "body": "Nimm eine Idee auf, schreib sie auf oder hänge eine Audiodatei an, ohne auf den Posteingang zu warten. Öffne die Schnellerfassung in der Seitenleiste oder wähle sie unter Einstellungen → Erfassung und KI als Startseite der installierten App."
+  },
+  "fr": {
+    "title": "Capture rapide",
+    "body": "Enregistrez une idée, écrivez-la ou joignez un fichier audio sans attendre le chargement de votre boîte de réception. Ouvrez la capture rapide dans le menu latéral ou choisissez-la comme écran de démarrage de l’app installée dans Paramètres → Capture et IA."
+  }
+}
