@@ -12,7 +12,7 @@ FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 # unsupported files are mistaken for audio instead of being rejected. Opus needs swresample, or
 # configure silently drops its decoder. ffprobe only decodes the start of a file, so skipping
 # optimizations saves build time without slowing down uploads.
-FROM python:3.13-slim-bookworm AS ffprobe
+FROM python:3.15-slim-bookworm AS ffprobe
 WORKDIR /build
 RUN sed -i 's/^Types: deb$/& deb-src/' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
@@ -37,7 +37,7 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv sync --locked --no-dev --no-install-project --no-cache \
     && find .venv -name '*.so' -exec strip --strip-debug {} +
 
-FROM python:3.13-slim-bookworm
+FROM python:3.15-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
 RUN useradd -m -u 10001 cavilia && mkdir -p /app/data/audio && chown -R cavilia /app/data
