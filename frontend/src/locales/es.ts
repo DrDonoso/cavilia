@@ -261,6 +261,13 @@ export const es: Messages = {
   },
   settings: {
     account: 'Cuenta',
+    accountHint: 'Perfil e idioma',
+    captureAI: 'Captura e IA',
+    captureHint: 'Grabaciones, transcripción y consumo de IA',
+    dataHint: 'Privacidad, exportación e importación',
+    help: 'Ayuda y versión',
+    helpHint: 'Guía, novedades y versión instalada',
+    back: 'Volver a Ajustes',
     administrator: 'Administrador',
     gettingStarted: 'Primeros pasos',
     replay: 'Repetir guía',
@@ -268,7 +275,8 @@ export const es: Messages = {
     linkGoogle: 'Vincular Google',
     aiUsage: 'Consumo de IA',
     reset: (date) => `Próxima renovación: ${date} (UTC).`,
-    privacy: 'Captura y privacidad',
+    processing: 'Procesamiento de capturas',
+    privacy: 'Privacidad de los originales',
     privateOriginals:
       'Solo tú puedes acceder al original. Confirma cada nota antes de publicarla en un backlog compartido.',
     transcriptionEnabled:
@@ -279,7 +287,7 @@ export const es: Messages = {
       'El clasificador recibe el texto o la transcripción, los nombres, descripciones y etiquetas de los backlogs en los que puedes escribir.',
     classificationDisabled: 'La clasificación automática está desactivada.',
     audioLimit: 'Límite por audio',
-    about: 'Acerca de',
+    about: 'Acerca de Cavilia',
   },
   transfer: {
     title: 'Mis datos',
@@ -417,7 +425,7 @@ export const es: Messages = {
     smtp_unavailable: 'SMTP no está configurado.',
     google_failed: 'No se pudo verificar tu cuenta de Google.',
     google_unavailable: 'No se puede conectar con Google.',
-    guide_unavailable: 'No se pudo iniciar la guía. Puedes abrirla desde Ajustes → Repetir guía.',
+    guide_unavailable: 'No se pudo iniciar la guía. Ve a Ajustes → Ayuda y versión → Repetir guía.',
     google_unlinked: 'Usa una invitación o vincula Google desde tu cuenta local.',
     email_mismatch: 'El correo verificado no coincide.',
     audio_too_large: 'El audio supera el límite permitido.',

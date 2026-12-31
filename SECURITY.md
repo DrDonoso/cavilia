@@ -19,7 +19,7 @@ If you can't use the form, contact [@DrDonoso](https://github.com/DrDonoso) thro
 
 Please include:
 
-- the affected version, shown at the bottom of the sidebar and in **Settings → About**;
+- the affected version, shown at the bottom of the sidebar and in **Settings → Help and version**;
 - steps to reproduce, ideally a minimal proof of concept;
 - the impact: what an attacker could read, change or disrupt, and the access they need (anonymous visitor, account holder, member of a shared backlog or administrator);
 - any suggested fix or mitigation.

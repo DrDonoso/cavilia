@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Models } from '../api/client'
 import { useWorkspace } from '../workspace'
@@ -6,10 +6,17 @@ import { useLocale } from '../locale'
 import { Alert, Dialog, Loading, useAction } from '../ui'
 import { monthLabel, newsFor } from './notes'
 
-export function WhatsNew({ defer }: { defer: boolean }) {
+export function WhatsNew({
+  defer,
+  history,
+  showHistory,
+}: {
+  defer: boolean
+  history: boolean
+  showHistory: (open: boolean) => void
+}) {
   const { t, locale } = useLocale()
   const { user, status } = useWorkspace()
-  const [history, showHistory] = useState(false)
   const firstVisit = useRef(false)
   const client = useQueryClient()
   const action = useAction()

@@ -1,32 +1,187 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, CirclePlay, KeyRound, Mail, RotateCw, UserPlus, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  AudioLines,
+  BookOpen,
+  Check,
+  ChevronRight,
+  CirclePlay,
+  FolderLock,
+  KeyRound,
+  Mail,
+  Newspaper,
+  RotateCw,
+  UserPlus,
+  UserRound,
+  X,
+} from 'lucide-react'
 import { api, sessionQuery, startGoogle, type Account, type Models, type Status } from './api/client'
 import { IdentityFields, PasswordField } from './Auth'
 import { RoleOptions, ShareWarning } from './Backlogs'
+import { useMobileLayout } from './ContextMenu'
 import { DataTransfer } from './DataTransfer'
 import { audioSize, messages, useLocale } from './locale'
 import { AccountRow, QuotaSummary } from './Quotas'
 import { Alert, Dialog, Language, LanguageOptions, Loading, useAction } from './ui'
 import { useWorkspace } from './workspace'
 
-export function Settings({ onReplay }: { onReplay: () => void }) {
+type HelpActions = { onReplay: () => void; onNews: () => void }
+
+export function Settings(actions: HelpActions) {
+  const { t } = useLocale()
+  const mobile = useMobileLayout()
+  const navigate = useNavigate()
+  const { category } = useParams()
+  const { search, state } = useLocation()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const previous = useRef(category)
+  useQuery({ ...sessionQuery, refetchOnMount: 'always', refetchInterval: 30_000 })
+  const categories = [
+    {
+      id: 'account',
+      label: t.settings.account,
+      hint: t.settings.accountHint,
+      icon: UserRound,
+      content: <AccountSettings />,
+    },
+    {
+      id: 'capture',
+      label: t.settings.captureAI,
+      hint: t.settings.captureHint,
+      icon: AudioLines,
+      content: <CaptureSettings />,
+    },
+    {
+      id: 'data',
+      label: t.transfer.title,
+      hint: t.settings.dataHint,
+      icon: FolderLock,
+      content: (
+        <>
+          <h2>{t.settings.privacy}</h2>
+          <p>{t.settings.privateOriginals}</p>
+          <DataTransfer />
+        </>
+      ),
+    },
+    {
+      id: 'help',
+      label: t.settings.help,
+      hint: t.settings.helpHint,
+      icon: BookOpen,
+      content: <HelpSettings {...actions} />,
+    },
+  ]
+  const selected = categories.find((item) => item.id === category)
+  const active = selected ?? categories[0]
+
+  useLayoutEffect(() => {
+    const last = previous.current
+    previous.current = category
+    if (!mobile || last === category) return
+    window.scrollTo(0, 0)
+    const focus = category ? heading.current : document.getElementById(`settings-link-${last}`)
+    focus?.focus({ preventScroll: true })
+  }, [category, mobile])
+
+  if (category && !selected) return <Navigate to="/settings" replace />
+  if (!category && new URLSearchParams(search).get('linked') === '1')
+    return <Navigate to="/settings/account" replace />
+
+  function moveTab(event: KeyboardEvent<HTMLDivElement>) {
+    const tabs = event.currentTarget.querySelectorAll('button')
+    const index = categories.indexOf(active)
+    let next: number
+    switch (event.key) {
+      case 'ArrowRight': next = (index + 1) % tabs.length; break
+      case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break
+      case 'Home': next = 0; break
+      case 'End': next = tabs.length - 1; break
+      default: return
+    }
+    event.preventDefault()
+    tabs[next].focus()
+    tabs[next].click()
+  }
+
+  return (
+    <section className="settings">
+      {mobile && selected && (
+        <button
+          className="settings-back"
+          onClick={() => state === 'settings-index' ? navigate(-1) : navigate('/settings', { replace: true })}
+        >
+          <ArrowLeft /> {t.settings.back}
+        </button>
+      )}
+      <h1 ref={heading} tabIndex={-1}>{mobile && selected ? selected.label : t.nav.settings}</h1>
+      {mobile && !selected && (
+        <ul className="settings-index">
+          {categories.map(({ id, label, hint, icon: Icon }) => (
+            <li key={id}>
+              <Link
+                id={`settings-link-${id}`}
+                to={`/settings/${id}`}
+                state="settings-index"
+                aria-label={label}
+                aria-describedby={`settings-hint-${id}`}
+              >
+                <Icon aria-hidden="true" />
+                <span className="grow">
+                  <strong>{label}</strong>
+                  <small id={`settings-hint-${id}`}>{hint}</small>
+                </span>
+                <ChevronRight size={17} aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!mobile && (
+        <div className="tabs form-tabs settings-tabs" role="tablist" aria-label={t.nav.settings} onKeyDown={moveTab}>
+          {categories.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              id={`settings-tab-${id}`}
+              role="tab"
+              aria-selected={active.id === id}
+              aria-controls="settings-panel"
+              tabIndex={active.id === id ? 0 : -1}
+              onClick={() => navigate(`/settings/${id}`, { replace: true })}
+            >
+              <Icon aria-hidden="true" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {(!mobile || selected) && (
+        <div
+          id="settings-panel"
+          className="settings-panel"
+          role={mobile ? undefined : 'tabpanel'}
+          aria-labelledby={mobile ? undefined : `settings-tab-${active.id}`}
+          tabIndex={mobile ? undefined : 0}
+        >
+          {active.content}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function AccountSettings() {
   const { locale, t } = useLocale()
   const { user, status, notify } = useWorkspace()
   const client = useQueryClient()
-  useQuery({ ...sessionQuery, refetchOnMount: 'always', refetchInterval: 30_000 })
   const action = useAction()
-  const reset = new Date(user.ai_quota.resets_on).toLocaleDateString(locale, {
-    dateStyle: 'long',
-    timeZone: 'UTC',
-  })
   return (
-    <section className="settings">
-      <h1>{t.nav.settings}</h1>
-      <h2>{t.settings.account}</h2>
-      <div className="setting">
-        <span>
-          {user.name}
+    <>
+      <div className="setting settings-profile">
+        <span className="avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
+        <span className="grow">
+          <strong>{user.name}</strong>
           <small>
             @{user.username} {user.email && ` · ${user.email}`}
           </small>
@@ -44,13 +199,6 @@ export function Settings({ onReplay }: { onReplay: () => void }) {
             })
           }
         />
-      </div>
-      <div className="setting">
-        {t.settings.gettingStarted}
-        <button className="secondary small" onClick={onReplay} aria-haspopup="dialog">
-          <CirclePlay />
-          {t.settings.replay}
-        </button>
       </div>
       {status.google === 'ready' && (
         <div className="setting">
@@ -73,12 +221,23 @@ export function Settings({ onReplay }: { onReplay: () => void }) {
         </div>
       )}
       <Alert error={action.error} />
-      <DataTransfer />
+    </>
+  )
+}
+
+function CaptureSettings() {
+  const { locale, t } = useLocale()
+  const { user, status } = useWorkspace()
+  const reset = new Date(user.ai_quota.resets_on).toLocaleDateString(locale, {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  })
+  return (
+    <>
       <h2>{t.settings.aiUsage}</h2>
       <p>{t.settings.reset(reset)}</p>
       <QuotaSummary quota={user.ai_quota} />
-      <h2>{t.settings.privacy}</h2>
-      <p>{t.settings.privateOriginals}</p>
+      <h2>{t.settings.processing}</h2>
       <p>
         {status.transcription === 'ready'
           ? t.settings.transcriptionEnabled
@@ -93,11 +252,33 @@ export function Settings({ onReplay }: { onReplay: () => void }) {
         {t.settings.audioLimit}
         <span>{audioSize(status.max_audio_bytes, locale)}</span>
       </div>
-      <h2>{t.settings.about}</h2>
+    </>
+  )
+}
+
+function HelpSettings({ onReplay, onNews }: HelpActions) {
+  const { t } = useLocale()
+  const { status } = useWorkspace()
+  return (
+    <>
       <div className="setting">
-        Cavilia<code>{status.version}</code>
+        {t.settings.gettingStarted}
+        <button className="secondary small" onClick={onReplay} aria-haspopup="dialog">
+          <CirclePlay />
+          {t.settings.replay}
+        </button>
       </div>
-    </section>
+      <div className="setting">
+        <span>
+          {t.settings.about}
+          <small>{t.news.version} {status.version}</small>
+        </span>
+        <button className="secondary small" onClick={onNews} aria-haspopup="dialog">
+          <Newspaper />
+          {t.news.title}
+        </button>
+      </div>
+    </>
   )
 }
 

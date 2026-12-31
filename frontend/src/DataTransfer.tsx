@@ -65,11 +65,7 @@ export function DataTransfer() {
   }
 
   return (
-    <section className="transfer" aria-labelledby="transfer-title">
-      <header>
-        <h2 id="transfer-title">{t.transfer.title}</h2>
-        <small>{t.transfer.limit(size)}</small>
-      </header>
+    <section className="transfer" aria-label={t.transfer.title}>
       <div className="transfer-grid">
         <div>
           <h3>{t.transfer.export}</h3>
@@ -110,10 +106,13 @@ export function DataTransfer() {
           </button>
         </div>
       </div>
-      <small className="transfer-privacy">
-        <LockKeyhole size={14} />
-        {t.transfer.privacy}
-      </small>
+      <div className="transfer-info">
+        <small className="transfer-privacy">
+          <LockKeyhole size={14} />
+          {t.transfer.privacy}
+        </small>
+        <small>{t.transfer.limit(size)}</small>
+      </div>
       {!preview && <Alert error={exporting.error || importing.error} />}
       {preview && (
         <Dialog title={t.transfer.preview} onClose={close}>

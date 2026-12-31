@@ -254,6 +254,13 @@ export const en = {
   },
   settings: {
     account: 'Account',
+    accountHint: 'Profile and language',
+    captureAI: 'Capture and AI',
+    captureHint: 'Recordings, transcription and AI usage',
+    dataHint: 'Privacy, export and import',
+    help: 'Help and version',
+    helpHint: 'Guide, updates and installed version',
+    back: 'Back to Settings',
     administrator: 'Administrator',
     gettingStarted: 'Getting started',
     replay: 'Replay guide',
@@ -261,7 +268,8 @@ export const en = {
     linkGoogle: 'Link Google',
     aiUsage: 'AI usage',
     reset: (date: string) => `Resets on ${date} (UTC).`,
-    privacy: 'Capture and privacy',
+    processing: 'Capture processing',
+    privacy: 'Originals and privacy',
     privateOriginals:
       'Only you can access the original capture. Confirm individual notes before sharing them with a backlog.',
     transcriptionEnabled:
@@ -271,7 +279,7 @@ export const en = {
       'The classifier receives your text or transcript plus names, descriptions and tags of writable backlogs.',
     classificationDisabled: 'Automatic filing is off.',
     audioLimit: 'Audio size limit',
-    about: 'About',
+    about: 'About Cavilia',
   },
   transfer: {
     title: 'My data',
@@ -408,7 +416,7 @@ export const en = {
     smtp_unavailable: 'SMTP is not configured.',
     google_failed: 'We could not verify your Google account.',
     google_unavailable: 'Cannot reach Google.',
-    guide_unavailable: 'Couldn’t start the guide. You can open it from Settings → Replay guide.',
+    guide_unavailable: 'Couldn’t start the guide. Open Settings → Help and version → Replay guide.',
     google_unlinked: 'Use an invitation or link Google from your local account.',
     email_mismatch: 'The verified email does not match.',
     audio_too_large: 'Audio exceeds the upload limit.',

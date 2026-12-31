@@ -1,8 +1,34 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
+test('settings tabs support keyboard navigation, direct links and the existing news dialog', async ({ page }) => {
+  await page.goto('/settings')
+  const tabs = page.getByRole('tablist', { name: 'Settings' })
+  const account = tabs.getByRole('tab', { name: 'Account' })
+  const help = tabs.getByRole('tab', { name: 'Help and version' })
+  await expect(account).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('combobox', { name: 'Language' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download ZIP' })).toHaveCount(0)
+  await account.press('ArrowLeft')
+  await expect(help).toBeFocused()
+  const panel = page.getByRole('tabpanel', { name: 'Help and version' })
+  await expect(panel).toContainText('Version')
+  await panel.getByRole('button', { name: 'What’s new' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Got it' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await help.press('Home')
+  await expect(account).toBeFocused()
+  await account.press('ArrowRight')
+  await expect(page).toHaveURL(/\/settings\/capture$/)
+  await page.reload()
+  await expect(page.getByRole('tabpanel', { name: 'Capture and AI' })).toContainText('Audio size limit')
+  await expect(page.getByRole('combobox', { name: 'Language' })).toHaveCount(0)
+})
+
 test('a personal ZIP previews optional shared notes and imports private copies only once', async ({ page }) => {
   await page.goto('/settings')
+  await page.getByRole('tab', { name: 'My data' }).click()
   const panel = page.getByRole('region', { name: 'My data' })
   const otherNotes = panel.getByRole('checkbox', { name: /other people/ })
   await expect(otherNotes).not.toBeChecked()
@@ -63,6 +89,7 @@ test.describe('French browser', () => {
     await expect(page.getByRole('status')).toHaveText('Sprache geändert')
     await expect(page.locator('html')).toHaveAttribute('lang', 'de')
     await expect(page).toHaveTitle('Einstellungen · Cavilia')
+    await page.getByRole('tab', { name: 'Hilfe und Version' }).click()
     await page.getByRole('button', { name: 'Tour wiederholen' }).click()
     await expect(page.getByLabel('Beispielidee')).toHaveValue('Batterien für die Fernbedienung kaufen')
     await page.keyboard.press('Escape')
@@ -102,6 +129,7 @@ test('replaying the guide leaves the inbox alone and Escape exits at any step', 
   })
   for (const action of ['Send capture', 'Organize', 'Save']) {
     await page.getByRole('link', { name: 'Settings' }).click()
+    await page.getByRole('tab', { name: 'Help and version' }).click()
     await page.getByRole('button', { name: 'Replay guide' }).click()
     await expect(guide.getByLabel('Example idea')).toHaveValue('Buy batteries for the remote')
     if (action !== 'Send capture') await guide.getByRole('button', { name: 'Send capture' }).click()
@@ -151,6 +179,7 @@ test('AI quotas preserve partial spend and block only the next classification', 
   await filters.getByRole('button', { name: 'Clear filters' }).click()
   await expect(pending).toBeVisible()
   await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('tab', { name: 'Capture and AI' }).click()
   await expect(page.locator('.quota-summary')).toContainText('0.0035 USD / 0.0001 USD')
   await expect(page.locator('.quota-summary')).toContainText('0 min / Off')
   await expect(page.locator('.quota-summary')).toContainText('1,200')

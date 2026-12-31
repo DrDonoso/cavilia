@@ -122,6 +122,7 @@ test('first run, capture retry, manual filing, recording and local sign-in', asy
   await expect(guide).toHaveCount(0)
   await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByRole('link', { name: 'Administration' })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Capture and AI' }).click()
   await expect(page.locator('.quota-summary')).toContainText('0.00 USD / 0.05 USD')
   await expect(page.locator('.quota-summary')).toContainText('0 min / 20 min')
   await page.getByRole('link', { name: /Workshop/ }).click()
@@ -151,6 +152,7 @@ test('a failed guide request leaves the inbox usable and replay retries it', asy
   await expect(page.getByRole('alert')).toContainText('Replay guide')
   await expect(page.getByRole('textbox', { name: 'Write an idea' })).toBeEditable()
   await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('tab', { name: 'Help and version' }).click()
   const retry = page.waitForResponse('**/api/onboarding/start')
   await page.getByRole('button', { name: 'Replay guide' }).click()
   expect(await (await retry).json()).toBe(true)
@@ -275,6 +277,7 @@ test('ZIPs downloaded from the API restore recordings to a different account', a
     expect(response.status()).toBe(200)
     await page.goto('/settings')
     await expect(page.getByRole('main').getByText(`@${username}`)).toBeVisible()
+    await page.getByRole('tab', { name: 'My data' }).click()
   }
   await login('review', password)
   const pending = page.waitForEvent('download')

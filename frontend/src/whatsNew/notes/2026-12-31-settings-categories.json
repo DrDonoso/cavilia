@@ -1,0 +1,20 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "en": {
+    "title": "Settings by category",
+    "body": "Use the tabs on desktop or choose a category from the list on your phone. Find your usage under Capture and AI, transfer your files under My data, and open the guide or What’s new under Help and version."
+  },
+  "es": {
+    "title": "Ajustes por categorías",
+    "body": "En el ordenador verás pestañas y en el móvil una lista. Consulta el consumo en Captura e IA, exporta o importa desde Mis datos y abre la guía o las novedades en Ayuda y versión."
+  },
+  "de": {
+    "title": "Einstellungen nach Kategorien",
+    "body": "Am Computer siehst du Tabs, auf dem Smartphone eine Liste. Unter „Erfassung und KI“ findest du deinen Verbrauch, unter „Meine Daten“ den Export und Import und unter „Hilfe und Version“ die Tour und die Neuigkeiten."
+  },
+  "fr": {
+    "title": "Paramètres par catégorie",
+    "body": "Utilisez les onglets sur ordinateur ou la liste sur mobile. Consultez votre consommation dans « Capture et IA », exportez ou importez vos données dans « Mes données » et retrouvez le guide et les nouveautés dans « Aide et version »."
+  }
+}
