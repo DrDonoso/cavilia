@@ -24,10 +24,10 @@ async def isolated_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(settings, "smtp_host", "")
     monkeypatch.setattr(settings, "smtp_from", "")
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE users RESTART IDENTITY CASCADE"))
+        await conn.execute(text("TRUNCATE users, login_limits RESTART IDENTITY CASCADE"))
     yield
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE users RESTART IDENTITY CASCADE"))
+        await conn.execute(text("TRUNCATE users, login_limits RESTART IDENTITY CASCADE"))
     await engine.dispose()
 
 

@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { ArrowLeft, ArrowRight, Check, KeyRound, Link2Off, LockKeyhole, MailCheck } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, startGoogle, type Locale, type Status } from './api/client'
 import { useLocale } from './locale'
+import { PasswordAlert, PasswordField, usePasswordAction } from './Passwords'
 import { Alert, Brand, Language, useAction } from './ui'
 
 export function IdentityFields({ name = '', username = '' }: { name?: string; username?: string }) {
@@ -39,48 +40,56 @@ export function IdentityFields({ name = '', username = '' }: { name?: string; us
   )
 }
 
-export function PasswordField({ mode }: { mode: 'new' | 'login' | 'confirm' }) {
-  const { t } = useLocale()
-  const [visible, show] = useState(false)
-  return (
-    <label>
-      {mode === 'confirm' ? t.auth.confirmPassword : t.auth.password}
-      <span className="password">
-        <input
-          type={visible ? 'text' : 'password'}
-          name={mode === 'confirm' ? 'confirm' : 'password'}
-          required
-          minLength={mode === 'login' ? 1 : 10}
-          maxLength={256}
-          placeholder={mode === 'new' ? t.auth.passwordHint : '••••••••••'}
-          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-        />
-        <button
-          type="button"
-          className="icon"
-          onClick={() => show(!visible)}
-          aria-label={visible ? t.auth.hidePassword : t.auth.showPassword}
-        >
-          {visible ? <EyeOff /> : <Eye />}
-        </button>
-      </span>
-    </label>
-  )
-}
-
 export function Auth({
   status,
+  link,
   onLocale,
   onSuccess,
 }: {
   status: Status
+  link: 'reset' | 'verify' | null
   onLocale: (locale: Locale) => void
   onSuccess: () => Promise<void>
 }) {
+  const { t } = useLocale()
+  const { pathname } = useLocation()
+  const forgot = status.smtp === 'ready' && pathname === '/forgot-password'
+  const mode = status.initialized && (link ?? (forgot ? 'request' : null))
+  return (
+    <main className="auth">
+      <header>
+        <Brand />
+        {!status.user && <Language onChange={onLocale} />}
+      </header>
+      <section className="auth-art">
+        <div>
+          <img src="/thread.svg" alt="" width="520" height="310" />
+          <p>
+            {t.auth.catchIdea}
+            <br />
+            <em>{t.auth.pickUpThread}</em>
+          </p>
+        </div>
+      </section>
+      <section className="auth-main">
+        <div className="auth-form">
+          {mode ? (
+            <RecoveryForm key={mode} mode={mode} />
+          ) : (
+            <SignIn status={status} onSuccess={onSuccess} />
+          )}
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function SignIn({ status, onSuccess }: { status: Status; onSuccess: () => Promise<void> }) {
   const { locale, t } = useLocale()
   const navigate = useNavigate()
   const location = useLocation()
-  const action = useAction()
+  const [username, setUsername] = useState('')
+  const action = usePasswordAction(username)
   const setup = !status.initialized
   const invite = !setup && location.pathname === '/invite'
   const create = setup || invite
@@ -118,111 +127,201 @@ export function Auth({
   }
 
   return (
-    <main className="auth">
-      <header>
-        <Brand />
-        <Language onChange={onLocale} />
-      </header>
-      <section className="auth-art">
-        <div>
-          <img src="/thread.svg" alt="" width="520" height="310" />
-          <p>
-            {t.auth.catchIdea}
-            <br />
-            <em>{t.auth.pickUpThread}</em>
-          </p>
+    <>
+      {setup && (
+        <div className="steps">
+          <span className="active" />
+          <span className={step === 2 ? 'active' : ''} />
+          {t.auth.step(step)}
         </div>
-      </section>
-      <section className="auth-main">
-        <div className="auth-form">
-          {setup && (
-            <div className="steps">
-              <span className="active" />
-              <span className={step === 2 ? 'active' : ''} />
-              {t.auth.step(step)}
-            </div>
+      )}
+      <h1>{heading}</h1>
+      <p className="muted">
+        {setup
+          ? step === 1
+            ? t.auth.firstAccount
+            : t.auth.choosePassword(identity.username)
+          : invite
+            ? t.auth.inviteHint
+            : t.auth.welcomeBack}
+      </p>
+      <form key={step} onSubmit={submit} className="stack">
+        {create && step === 1 && <IdentityFields {...identity} />}
+        {!create && (
+          <label>
+            {t.auth.username}
+            <input
+              name="username"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              maxLength={48}
+              onChange={(event) => setUsername(event.currentTarget.value)}
+            />
+          </label>
+        )}
+        {(!setup || step === 2) && <PasswordField mode={create ? 'new' : 'login'} />}
+        {setup && step === 2 && <PasswordField mode="confirm" />}
+        {!create && status.smtp === 'ready' && (
+          <button type="button" className="forgot" onClick={() => navigate('/forgot-password')}>
+            {t.access.forgot}
+          </button>
+        )}
+        <PasswordAlert
+          wait={action.wait}
+          error={action.error || authError || (invite && !token ? 'invalid_invitation' : null)}
+        />
+        <div className="actions">
+          {setup && step === 2 && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                action.setError(null)
+                setStep(1)
+              }}
+            >
+              <ArrowLeft />
+              {t.auth.back}
+            </button>
           )}
-          <h1>{heading}</h1>
-          <p className="muted">
-            {setup
-              ? step === 1
-                ? t.auth.firstAccount
-                : t.auth.choosePassword(identity.username)
-              : invite
-                ? t.auth.inviteHint
-                : t.auth.welcomeBack}
-          </p>
-          <form key={step} onSubmit={submit} className="stack">
-            {create && step === 1 && <IdentityFields {...identity} />}
-            {!create && (
-              <label>
-                {t.auth.username}
-                <input
-                  name="username"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                  maxLength={48}
-                />
-              </label>
-            )}
-            {(!setup || step === 2) && <PasswordField mode={create ? 'new' : 'login'} />}
-            {setup && step === 2 && <PasswordField mode="confirm" />}
-            <Alert error={action.error || authError || (invite && !token ? 'invalid_invitation' : null)} />
-            <div className="actions">
-              {setup && step === 2 && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => {
-                    action.setError(null)
-                    setStep(1)
-                  }}
-                >
-                  <ArrowLeft />
-                  {t.auth.back}
-                </button>
-              )}
-              <button className="primary grow" type="submit" disabled={action.pending || (invite && !token)}>
-                {setup && step === 1 ? t.auth.continue : create ? t.auth.createAccount : t.auth.signIn}
-                <ArrowRight />
-              </button>
-            </div>
-            {!setup && status.google === 'ready' && (
-              <>
-                <div className="divider">{t.auth.or}</div>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={action.pending}
-                  onClick={(e) => {
-                    const form = e.currentTarget.form!
-                    const username = form.querySelector<HTMLInputElement>('[name=username]')!
-                    if (invite && !username.reportValidity()) return
-                    void action.run(() =>
-                      startGoogle({
-                        intent: invite ? 'invite' : 'login',
-                        locale,
-                        name: String(new FormData(form).get('name') || ''),
-                        username: invite ? username.value : null,
-                        token: invite ? token : null,
-                      }),
-                    )
-                  }}
-                >
-                  <KeyRound />
-                  {t.auth.google}
-                </button>
-              </>
-            )}
-          </form>
-          <div className="auth-foot">
-            <LockKeyhole size={14} />
-            {setup ? t.auth.noPublicSignup : t.auth.byInvitation}
-          </div>
+          <button
+            className="primary grow"
+            type="submit"
+            disabled={action.pending || action.wait > 0 || (invite && !token)}
+          >
+            {setup && step === 1 ? t.auth.continue : create ? t.auth.createAccount : t.auth.signIn}
+            <ArrowRight />
+          </button>
         </div>
-      </section>
-    </main>
+        {!setup && status.google === 'ready' && (
+          <>
+            <div className="divider">{t.auth.or}</div>
+            <button
+              type="button"
+              className="secondary"
+              disabled={action.pending}
+              onClick={(e) => {
+                const form = e.currentTarget.form!
+                const username = form.querySelector<HTMLInputElement>('[name=username]')!
+                if (invite && !username.reportValidity()) return
+                void action.run(() =>
+                  startGoogle({
+                    intent: invite ? 'invite' : 'login',
+                    locale,
+                    name: String(new FormData(form).get('name') || ''),
+                    username: invite ? username.value : null,
+                    token: invite ? token : null,
+                  }),
+                )
+              }}
+            >
+              <KeyRound />
+              {t.auth.google}
+            </button>
+          </>
+        )}
+      </form>
+      <div className="auth-foot">
+        <LockKeyhole size={14} />
+        {setup ? t.auth.noPublicSignup : t.auth.byInvitation}
+      </div>
+    </>
+  )
+}
+
+function RecoveryForm({ mode }: { mode: 'request' | 'reset' | 'verify' }) {
+  const { t } = useLocale()
+  const { error, setError, pending, run } = useAction()
+  const { hash, pathname } = useLocation()
+  const navigate = useNavigate()
+  const [token, setToken] = useState(hash.slice(1))
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (!hash) return
+    setToken(hash.slice(1))
+    setDone(false)
+    setError(null)
+    navigate(pathname, { replace: true })
+  }, [hash, pathname, navigate, setError])
+
+  const request = mode === 'request'
+  const reset = mode === 'reset'
+  const invalid = !request && (!token || error === 'invalid_account_link')
+  const destination = done && mode === 'verify' ? '/settings/account' : '/'
+  const back = (
+    <button type="button" className="quiet" onClick={() => window.location.replace(destination)}>
+      <ArrowLeft /> {t.access.back}
+    </button>
+  )
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const password = data.get('password')
+    if (reset && password !== data.get('confirm')) return setError('mismatch')
+    void run(async () => {
+      if (request) await api('/auth/password/forgot', 'POST', { identifier: data.get('identifier') })
+      else if (reset) await api('/auth/password/reset', 'POST', { token, password })
+      else await api('/auth/email/verify', 'POST', { token })
+      setToken('')
+      setDone(true)
+    })
+  }
+
+  if (done || invalid) {
+    const result = done ? mode : 'invalid'
+    const [title, detail] = {
+      invalid: [t.access.invalid, t.errors.invalid_account_link],
+      request: [t.access.checkEmail, t.access.requestSent],
+      reset: [t.access.resetDone, t.access.signInAgain],
+      verify: [t.access.verified, t.access.verifiedHint],
+    }[result]
+    return (
+      <>
+        <span className="auth-result">{!done ? <Link2Off /> : request ? <MailCheck /> : <Check />}</span>
+        <h1>{title}</h1>
+        <p className="muted" role="status">
+          {detail}
+        </p>
+        {back}
+      </>
+    )
+  }
+  return (
+    <>
+      <h1>{request ? t.access.requestTitle : reset ? t.access.resetTitle : t.access.verifyTitle}</h1>
+      <p className="muted">
+        {request ? t.access.requestHint : reset ? t.access.resetHint : t.access.verifyHint}
+      </p>
+      <form className="stack" onSubmit={submit}>
+        {request && (
+          <label>
+            {t.access.identifier}
+            <input
+              name="identifier"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={254}
+              required
+            />
+          </label>
+        )}
+        {reset && (
+          <>
+            <PasswordField mode="new" />
+            <PasswordField mode="confirm" />
+          </>
+        )}
+        <Alert error={error} />
+        <button type="submit" className="primary" disabled={pending}>
+          {request ? t.access.sendLink : reset ? t.access.reset : t.access.verify}
+          <ArrowRight />
+        </button>
+        {back}
+      </form>
+    </>
   )
 }

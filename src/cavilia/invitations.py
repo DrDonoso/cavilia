@@ -1,10 +1,8 @@
 import logging
 import secrets
 from datetime import datetime, timedelta
-from email.message import EmailMessage
 from typing import Literal
 
-import aiosmtplib
 import httpx
 from aiosmtplib.errors import SMTPException
 from authlib.integrations.base_client.errors import OAuthError
@@ -24,15 +22,18 @@ from cavilia.accounts import (
     DisplayName,
     Username,
     add_user,
+    check_new_email,
     create_local,
-    digest,
     establish_session,
+    set_verified_email,
     signed_in,
 )
 from cavilia.backlogs import confirm_sharing, owned, set_member
 from cavilia.config import settings
 from cavilia.db import DB
+from cavilia.mail import ensure_smtp, send_link
 from cavilia.models import Backlog, Grant, Invitation, Locale, User, now
+from cavilia.passwords import digest
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -84,27 +85,7 @@ class AcceptInput(AccountInput):
 
 async def send_mail(invite: Invitation, token: str) -> None:
     link = f"{settings.public_url}/invite#{token}"
-    message = EmailMessage()
-    message["From"] = settings.smtp_from
-    message["To"] = invite.email
-    subject, introduction, expiry = invitation_text[invite.locale]
-    message["Subject"] = subject
-    message.set_content(f"{introduction}\n\n{link}\n\n{expiry}")
-    await aiosmtplib.send(
-        message,
-        hostname=settings.smtp_host,
-        port=settings.smtp_port,
-        username=settings.smtp_username or None,
-        password=settings.smtp_password or None,
-        use_tls=settings.smtp_security == "tls",
-        start_tls=settings.smtp_security == "starttls",
-        timeout=15,
-    )
-
-
-def ensure_smtp() -> None:
-    if settings.smtp != "ready":
-        raise HTTPException(409, "smtp_unavailable")
+    await send_link(invite.email, link, invitation_text[invite.locale])
 
 
 async def deliver(db: AsyncSession, invite: Invitation) -> InviteView:
@@ -136,10 +117,7 @@ async def pending(db: DB, admin: Admin) -> list[InviteView]:
 async def invite_user(data: InviteInput, db: DB, admin: Admin) -> InviteView:
     ensure_smtp()
     email = data.email.lower()
-    if await db.scalar(select(User.id).where(User.email == email)):
-        raise HTTPException(409, "account_exists")
-    if await db.scalar(select(Invitation.id).where(Invitation.email == email)):
-        raise HTTPException(409, "invitation_exists")
+    await check_new_email(db, email)
     if len({g["backlog_id"] for g in data.grants}) != len(data.grants):
         raise HTTPException(422, "invalid_input")
     for grant in sorted(data.grants, key=lambda g: g["backlog_id"]):
@@ -209,7 +187,7 @@ async def accept(data: AcceptInput, db: DB, response: Response) -> Account:
     invite = await valid_invitation(db, digest(data.token), accepting=True)
     user = await create_local(db, data, email=invite.email)
     await accept_grants(db, invite, user)
-    return await establish_session(db, user, response)
+    return await establish_session(db, user, response, local=True)
 
 
 class GoogleStart(BaseModel):
@@ -287,13 +265,14 @@ async def google_callback(request: Request, db: DB) -> RedirectResponse:
         identity = await google_identity(request)
         email = identity.email.lower()
         if flow["intent"] == "link":
-            user = await signed_in(db, request)
-            if not user or user.id != flow["user_id"] or user.google_subject:
+            user = await db.get(User, flow["user_id"], with_for_update=True)
+            if not user or user.google_subject or await signed_in(db, request) is not user:
                 return RedirectResponse("/?auth_error=google_failed")
             if user.email and user.email != email:
                 return RedirectResponse("/?auth_error=email_mismatch")
+            if not user.email:
+                await set_verified_email(db, user, email)
             user.google_subject = identity.sub
-            user.email = email
             await db.commit()
             return RedirectResponse("/settings?linked=1")
         if flow["intent"] == "invite":

@@ -1,28 +1,34 @@
 from __future__ import annotations
 
-import hashlib
 import secrets
 from datetime import date, timedelta
 from importlib.metadata import version as package_version
 from typing import Annotated
 
-from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import and_, delete, exists, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from cavilia.config import ServiceState, settings
 from cavilia.db import DB
-from cavilia.models import AIUsage, Locale, LoginSession, User, now
+from cavilia.models import AccountLink, AIUsage, Invitation, Locale, LoginSession, User, now
+from cavilia.passwords import (
+    Password,
+    PasswordCheck,
+    authenticate,
+    confirm_password,
+    digest,
+    hash_password,
+    limited_response,
+    remember_device,
+    replace_password,
+)
 from cavilia.quotas import QuotaLimits, QuotaView, current_month, quota_view
 from cavilia.releases import VersionCheck, check_version
 
 router = APIRouter()
-hasher = PasswordHasher()
 cookie = "cavilia_session"
 lifetime = timedelta(days=30)
 Username = Annotated[
@@ -33,7 +39,7 @@ DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, max_length
 
 class AccountInput(BaseModel):
     username: Username
-    password: str = Field(min_length=10, max_length=256)
+    password: Password
     name: DisplayName = ""
     locale: Locale = "en"
 
@@ -41,6 +47,10 @@ class AccountInput(BaseModel):
 class Credentials(BaseModel):
     username: str = Field(max_length=48)
     password: str = Field(max_length=256)
+
+
+class PasswordChange(PasswordCheck):
+    password: Password
 
 
 class Profile(BaseModel):
@@ -54,6 +64,7 @@ class Account(BaseModel):
     email: str | None
     is_admin: bool
     locale: Locale
+    has_password: bool
     google_linked: bool
     ai_quota: QuotaView
 
@@ -66,6 +77,7 @@ class Account(BaseModel):
             email=user.email,
             is_admin=user.is_admin,
             locale=user.locale,
+            has_password=user.password_hash is not None,
             google_linked=user.google_subject is not None,
             ai_quota=quota_view(user, month, usage),
         )
@@ -87,10 +99,6 @@ class Status(BaseModel):
     max_audio_bytes: int
     max_transfer_bytes: int
     version: str
-
-
-def digest(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 async def signed_in(db: AsyncSession, request: Request) -> User | None:
@@ -132,13 +140,33 @@ async def add_user(db: AsyncSession, user: User) -> None:
         raise HTTPException(409, "account_exists") from exc
 
 
+async def check_new_email(db: AsyncSession, email: str) -> None:
+    # Invitation and verification compete for the same address across two tables.
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(102733, hashtext(:email))"), {"email": email}
+    )
+    if await db.scalar(select(User.id).where(User.email == email)):
+        raise HTTPException(409, "account_exists")
+    if await db.scalar(select(Invitation.id).where(Invitation.email == email)):
+        raise HTTPException(409, "invitation_exists")
+
+
+async def set_verified_email(db: AsyncSession, user: User, email: str) -> None:
+    if user.email:
+        raise HTTPException(409, "account_exists")
+    await check_new_email(db, email)
+    user.email = email
+    # A manual reset link issued while the account had no email is no longer appropriate.
+    await db.execute(delete(AccountLink).where(AccountLink.user_id == user.id))
+
+
 async def create_local(
     db: AsyncSession, data: AccountInput, *, admin: bool = False, email: str | None = None
 ) -> User:
     user = User(
         name=data.name or data.username,
         username=data.username.lower(),
-        password_hash=await run_in_threadpool(hasher.hash, data.password),
+        password_hash=await hash_password(data.password),
         email=email,
         is_admin=admin,
         locale=data.locale,
@@ -147,11 +175,16 @@ async def create_local(
     return user
 
 
-async def establish_session(db: AsyncSession, user: User, response: Response) -> Account:
+async def establish_session(
+    db: AsyncSession, user: User, response: Response, *, local: bool = False
+) -> Account:
     token = secrets.token_urlsafe(32)
     await db.execute(delete(LoginSession).where(LoginSession.expires_at <= now()))
+    await db.execute(delete(AccountLink).where(AccountLink.expires_at <= now()))
     db.add(LoginSession(digest=digest(token), user_id=user.id, expires_at=now() + lifetime))
     await db.commit()
+    if local:
+        remember_device(user, response)
     response.set_cookie(
         cookie,
         token,
@@ -207,21 +240,13 @@ async def setup(data: AccountInput, db: DB, response: Response) -> Account:
     if await db.scalar(select(exists().where(User.is_admin))):
         raise HTTPException(409, "already_initialized")
     user = await create_local(db, data, admin=True)
-    return await establish_session(db, user, response)
+    return await establish_session(db, user, response, local=True)
 
 
-@router.post("/auth/login")
-async def login(data: Credentials, db: DB, response: Response) -> Account:
-    user = await db.scalar(select(User).where(User.username == data.username.strip().lower()))
-    if not user or not user.password_hash:
-        raise HTTPException(401, "invalid_login")
-    try:
-        await run_in_threadpool(hasher.verify, user.password_hash, data.password)
-    except VerifyMismatchError as exc:
-        raise HTTPException(401, "invalid_login") from exc
-    if hasher.check_needs_rehash(user.password_hash):
-        user.password_hash = await run_in_threadpool(hasher.hash, data.password)
-    return await establish_session(db, user, response)
+@router.post("/auth/login", responses={429: limited_response})
+async def login(data: Credentials, db: DB, request: Request, response: Response) -> Account:
+    user = await authenticate(db, request, data.username, data.password)
+    return await establish_session(db, user, response, local=True)
 
 
 @router.post("/auth/logout", status_code=204)
@@ -232,6 +257,16 @@ async def logout(db: DB, request: Request, response: Response) -> None:
         await db.commit()
     request.session.clear()
     response.delete_cookie(cookie)
+
+
+@router.put("/auth/password", responses={429: limited_response})
+async def change_password(
+    data: PasswordChange, db: DB, user: Current, request: Request, response: Response
+) -> Account:
+    await confirm_password(db, request, user, data)
+    await replace_password(db, user, data.password)
+    request.session.clear()
+    return await establish_session(db, user, response, local=True)
 
 
 @router.put("/auth/profile")
@@ -259,7 +294,7 @@ async def create_account(data: AccountInput, db: DB, admin: Admin) -> Account:
     return await account(db, user)
 
 
-async def quota_owner(db: DB, user_id: int) -> User:
+async def locked_user(db: DB, user_id: int) -> User:
     user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if user is None:
         raise HTTPException(404, "not_found")
@@ -268,7 +303,7 @@ async def quota_owner(db: DB, user_id: int) -> User:
 
 @router.put("/admin/users/{user_id}/ai-quota")
 async def set_quota(user_id: int, data: QuotaLimits, db: DB, admin: Admin) -> Account:
-    user = await quota_owner(db, user_id)
+    user = await locked_user(db, user_id)
     user.classification_limit_usd = data.classification_limit_usd
     user.transcription_limit_minutes = data.transcription_limit_minutes
     await db.commit()
@@ -277,7 +312,7 @@ async def set_quota(user_id: int, data: QuotaLimits, db: DB, admin: Admin) -> Ac
 
 @router.post("/admin/users/{user_id}/ai-quota/resume")
 async def resume_classification(user_id: int, db: DB, admin: Admin) -> Account:
-    user = await quota_owner(db, user_id)
+    user = await locked_user(db, user_id)
     user.classification_paused = False
     await db.commit()
     return await account(db, user)

@@ -26,6 +26,7 @@ export class ApiError extends Error {
   constructor(
     readonly code: string,
     readonly status: number,
+    readonly retryAfter?: number,
   ) {
     super(code)
   }
@@ -55,7 +56,12 @@ async function request(path: string, method: string, body?: object) {
       window.dispatchEvent(new Event('cavilia:expired'))
     }
     const fallback = response.status === 413 && path.startsWith('/data/') ? 'transfer_too_large' : 'unavailable'
-    throw new ApiError(typeof data?.detail === 'string' ? data.detail : fallback, response.status)
+    const seconds = Number(response.headers.get('Retry-After'))
+    throw new ApiError(
+      typeof data?.detail === 'string' ? data.detail : fallback,
+      response.status,
+      Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined,
+    )
   }
   return response
 }

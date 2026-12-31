@@ -25,6 +25,7 @@ export function sample(locale: Locale) {
     name: 'Alex Vega',
     username: 'alex',
     locale,
+    has_password: true,
     google_linked: false,
     is_admin: true,
     email: 'alex@example.org',

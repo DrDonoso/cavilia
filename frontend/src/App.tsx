@@ -32,6 +32,8 @@ import { WhatsNew } from './whatsNew/WhatsNew'
 export function App() {
   const [language, setLanguage] = useState(browserLocale)
   const session = useQuery(sessionQuery)
+  const { pathname } = useLocation()
+  const link = pathname === '/reset-password' ? 'reset' : pathname === '/verify-email' ? 'verify' : null
   const locale = session.data?.user?.locale ?? language
   useEffect(() => {
     document.documentElement.lang = locale
@@ -50,7 +52,7 @@ export function App() {
         ) : (
           <Loading />
         )
-      ) : session.data.user ? (
+      ) : session.data.user && !link ? (
         <Workspace
           key={session.data.user.id}
           user={session.data.user}
@@ -60,6 +62,7 @@ export function App() {
       ) : (
         <Auth
           status={session.data}
+          link={link}
           onLocale={setLanguage}
           onSuccess={async () => {
             await session.refetch({ throwOnError: true })
@@ -320,9 +323,8 @@ function Shell({
                 action.run(async () => {
                   await api('/auth/logout', 'POST')
                   await client.cancelQueries()
-                  client.clear()
-                  navigate('/', { replace: true })
-                  window.location.reload()
+                  // Leave the workspace before a client-side navigation can refetch private data.
+                  window.location.replace('/')
                 })
               }
             >

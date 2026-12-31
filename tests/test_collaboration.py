@@ -10,7 +10,7 @@ from fastapi.responses import RedirectResponse
 from httpx import AsyncClient, MockTransport, Request, Response
 from sqlalchemy import update
 
-from cavilia import invitations, releases
+from cavilia import invitations, mail, releases
 from cavilia.config import settings
 from cavilia.db import sessions
 from cavilia.models import Invitation, Note, now
@@ -486,7 +486,7 @@ async def test_invitation_and_resend_use_the_requested_language(
     monkeypatch.setattr(settings, "smtp_host", "mail.test")
     monkeypatch.setattr(settings, "smtp_from", "admin@example.org")
     send = AsyncMock()
-    monkeypatch.setattr(invitations.aiosmtplib, "send", send)
+    monkeypatch.setattr(mail.aiosmtplib, "send", send)
     path = "/api/admin/invitations"
     response = await admin.post(path, json={"email": "person@example.org", "locale": locale})
     assert response.status_code == 201

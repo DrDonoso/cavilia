@@ -56,5 +56,6 @@ Expect an initial response within 7 days. Cavilia follows coordinated disclosure
 - **Use HTTPS** and set `PUBLIC_URL` to that origin. Cookies are only marked as secure when it starts with `https://`.
 - **Set two different long random values** for `POSTGRES_PASSWORD` and `SECRET_KEY`.
 - **Publish only the application**, through the reverse proxy. Keep PostgreSQL and Speaches inside the Compose network.
-- **Limit sign-in attempts in the reverse proxy** if the instance is reachable from the internet. Cavilia doesn't throttle `/api/auth/login`.
+- **Limit traffic at the edge** for internet-facing instances. Cavilia throttles password attempts by account and known browser, not IP. A proxy limit can additionally cover requests spread across many accounts. Only trust forwarded addresses from known proxies.
+- **Protect recovery links like passwords.** Set `PUBLIC_URL` to the correct HTTPS origin, use a trusted SMTP relay and verify the recipient's identity before sharing a manual link. Keep links, request bodies and cookies out of logs. See [passwords and recovery](README.md#passwords-and-recovery) for the administrator's local recovery command.
 - **Choose AI providers you trust.** [Privacy and security](README.md#privacy-and-security) explains what each one receives.

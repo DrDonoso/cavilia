@@ -52,7 +52,7 @@ Capture it once instead of deciding where each thought belongs while you're out.
 - **Manage a backlog.** Tap **⋯** on a backlog you own to **Edit** its name, color and description, **Share** it with members, or **Delete** it after confirmation. The menu won’t open the keyboard. Under **Edit → Columns** you can customize the board. Deleting a backlog removes access for everyone but keeps each author’s notes private: active notes return to their inbox, archived notes stay in their archive, and originals are untouched.
 - **Share deliberately.** Owners manage members and columns. Editors can change notes. Readers can view them. Sharing a backlog includes existing and archived notes, never the private source recording.
 - **Take your data with you.** Use **Settings → My data** to [export or import a Cavilia ZIP](#move-your-data-between-accounts). Choose whether to include recordings and collaborators’ notes. Review the contents before adding private copies.
-- **Use your own accounts.** Local passwords, optional email invitations and optional Google sign-in. No public registration.
+- **Use your own accounts.** Local passwords with sign-in limits and recovery, optional email invitations and optional Google sign-in. No public registration.
 - **Manage AI usage.** Set a monthly classification budget in USD and a separate transcription allowance in minutes for each account. Everyone can check their own usage in **Settings → Capture and AI**.
 - **Continue on another device.** Install the web app on iOS or Android. Cavilia detects English, Spanish, German or French from your browser before sign-in and defaults to English. Choose **Settings → Account → Language** to change it. Your preference and read release notes follow your account.
 
@@ -106,7 +106,7 @@ Edit `.env`. Set **`POSTGRES_PASSWORD`** and **`SECRET_KEY`** to different, long
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PUBLIC_URL` | `http://localhost:7781` | Exact public origin, including scheme and any nonstandard port, without a path. Used for invitation links, secure cookies and Google. |
+| `PUBLIC_URL` | `http://localhost:7781` | Exact public origin, including scheme and any nonstandard port, without a path. Used for invitation, verification and recovery links, secure cookies and Google. |
 | `CAVILIA_PORT` | `7781` | Published port on the host. Update `PUBLIC_URL` if you change it. |
 | `MAX_AUDIO_MB` | `25` | Maximum size of each recording in decimal MB, including recordings in a ZIP. |
 | `MAX_TRANSFER_MB` | `1000` | Maximum size of a personal ZIP and its unpacked contents in decimal MB. |
@@ -142,6 +142,25 @@ Configure services **only in the environment**. Leave a complete section empty t
 Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` and `SMTP_SECURITY` (`starttls` by default, `tls` for implicit TLS or `plain` for a trusted local relay). Set `SMTP_USERNAME` and `SMTP_PASSWORD` together if the server requires authentication.
 
 Only the administrator can invite a new person. They can grant access to backlogs they own when sending the invitation. Other owners can add the person by username after registration. Links expire after seven days, work once and can be revoked. Resending replaces the previous link. Failed deliveries stay visible for retry. Without SMTP, use **Add user**.
+
+### Passwords and recovery
+
+After five failed password attempts, Cavilia asks you to wait one minute. Further failures increase the wait to 2, 4, 8 and at most 15 minutes. New browsers share the account's limit. A browser where you previously signed in with a password has its own counter. Waiting does not sign you out or prevent Google sign-in.
+
+In **Settings → Account**, use **Change password** with your current password to stay signed in here and sign out other devices. If SMTP is configured, use **Add email** to verify a recovery address for a local account, including the first administrator. An accepted invitation or linked Google account already supplies a verified address.
+
+- **With SMTP:** select **Forgot your password?** at sign-in and enter a username or email. Only local accounts with a verified address receive mail. The confirmation is the same for everyone. Check your spam folder and wait five minutes before requesting another link.
+- **Without SMTP, or without a verified address:** ask the administrator to open **Administration → Accounts → Reset password**, confirm their own password and share the link privately after verifying your identity. The sign-in page hides the email option when SMTP is off or incomplete.
+
+Recovery links work once and expire in 30 minutes. A new link replaces the previous one. Requesting a link does not change the password or close any sessions. Completing a reset signs out all devices and clears the wait. Google-only accounts continue to use Google.
+
+If the administrator cannot sign in or receive mail, the server operator can run this from the Compose directory in an interactive terminal:
+
+```sh
+docker compose exec app python -m cavilia.reset_admin
+```
+
+Enter the new password twice when prompted. The command only resets the local administrator and revokes that account's sessions and recovery links. Never put a password on the command line.
 
 ### Google sign-in
 
@@ -272,7 +291,7 @@ Bug reports, fixes, translations and ideas are welcome. Read the [contributing g
 
 Originals are private to their author in the app. Anyone with host, database or backup access can still access stored data. Protect the machine, the volumes and your backups. Never commit `.env`, production data or recordings.
 
-If configured, the transcription endpoint receives the recording. The classifier receives text or a transcript, plus names and descriptions of backlogs you own and reusable tags from your private (never-shared) backlogs. Choose providers you trust. SMTP receives invitation email addresses and links; Google is contacted only during the Google flow. The static demo does not use these services.
+If configured, the transcription endpoint receives the recording. The classifier receives text or a transcript, plus names and descriptions of backlogs you own and reusable tags from your private (never-shared) backlogs. Choose providers you trust. SMTP receives recipient addresses and one-time links for invitations, email verification and recovery. Verification and recovery emails include the username, never the password. Google is contacted only during the Google flow. The static demo does not use these services.
 
 Report vulnerabilities privately, as described in the [security policy](SECURITY.md), which also explains how to harden a deployment.
 
