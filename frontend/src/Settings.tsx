@@ -91,15 +91,26 @@ export function Settings(actions: HelpActions) {
     return <Navigate to="/settings/account" replace />
 
   function moveTab(event: KeyboardEvent<HTMLDivElement>) {
-    const tabs = event.currentTarget.querySelectorAll('button')
-    const index = categories.indexOf(active)
+    const tabs = Array.from(event.currentTarget.querySelectorAll('button'))
+    // Focus moves immediately, but the route can still reflect the previous keypress.
+    const index = tabs.findIndex((tab) => tab === event.target)
+    if (index < 0) return
     let next: number
     switch (event.key) {
-      case 'ArrowRight': next = (index + 1) % tabs.length; break
-      case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break
-      case 'Home': next = 0; break
-      case 'End': next = tabs.length - 1; break
-      default: return
+      case 'ArrowRight':
+        next = (index + 1) % tabs.length
+        break
+      case 'ArrowLeft':
+        next = (index + tabs.length - 1) % tabs.length
+        break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = tabs.length - 1
+        break
+      default:
+        return
     }
     event.preventDefault()
     tabs[next].focus()

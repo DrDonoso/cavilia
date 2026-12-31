@@ -17,9 +17,16 @@ test('settings tabs support keyboard navigation, direct links and the existing n
   await expect(page.getByRole('dialog')).toHaveCount(1)
   await page.getByRole('button', { name: 'Got it' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await help.press('Home')
-  await expect(account).toBeFocused()
-  await account.press('ArrowRight')
+  // Deliver both keys before the router has a chance to render the first selection.
+  await help.evaluate((tab) => {
+    tab.focus()
+    for (const key of ['Home', 'ArrowRight']) {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      )
+    }
+  })
+  await expect(tabs.getByRole('tab', { name: 'Capture and AI' })).toBeFocused()
   await expect(page).toHaveURL(/\/settings\/capture$/)
   await page.reload()
   await expect(page.getByRole('tabpanel', { name: 'Capture and AI' })).toContainText('Audio size limit')
