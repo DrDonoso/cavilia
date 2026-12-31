@@ -504,6 +504,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Data */
+        post: operations["export_data_api_data_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Data */
+        post: operations["import_data_api_data_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notes": {
         parameters: {
             query?: never;
@@ -857,6 +891,19 @@ export interface components {
             /** Detail */
             detail: string;
         };
+        /** ExportOptions */
+        ExportOptions: {
+            /**
+             * Include Audio
+             * @default true
+             */
+            include_audio: boolean;
+            /**
+             * Include Collaborators
+             * @default false
+             */
+            include_collaborators: boolean;
+        };
         /** GoogleStart */
         GoogleStart: {
             /**
@@ -889,6 +936,17 @@ export interface components {
              * @enum {string}
              */
             role: "editor" | "reader";
+        };
+        /** ImportSummary */
+        ImportSummary: {
+            /** Backlogs */
+            backlogs: number;
+            /** Captures */
+            captures: number;
+            /** Notes */
+            notes: number;
+            /** Recordings */
+            recordings: number;
         };
         /** InviteInput */
         InviteInput: {
@@ -1136,6 +1194,8 @@ export interface components {
             initialized: boolean;
             /** Max Audio Bytes */
             max_audio_bytes: number;
+            /** Max Transfer Bytes */
+            max_transfer_bytes: number;
             /** Onboarding Pending */
             onboarding_pending: boolean;
             /**
@@ -2296,6 +2356,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorMessage"];
+                };
+            };
+        };
+    };
+    export_data_api_data_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportOptions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorMessage"];
+                };
+            };
+        };
+    };
+    import_data_api_data_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportSummary"];
+                };
             };
             /** @description Unprocessable Content */
             422: {

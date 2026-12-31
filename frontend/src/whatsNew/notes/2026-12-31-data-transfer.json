@@ -1,0 +1,20 @@
+{
+  "type": "new",
+  "audience": "all",
+  "es": {
+    "title": "Llévate tus datos a otra cuenta",
+    "body": "En Ajustes → Mis datos, descarga un ZIP con tus backlogs, notas y originales. Elige si incluyes tus audios y las notas de otras personas en tus backlogs. Antes de importar, revisa el resumen. Las copias serán privadas y no sustituirán tus datos."
+  },
+  "en": {
+    "title": "Move your data to another account",
+    "body": "In Settings → My data, download a ZIP of your backlogs, notes and originals. Choose whether to include your recordings and other people’s notes in backlogs you own. Review the summary before importing private copies without replacing existing data."
+  },
+  "de": {
+    "title": "Nimm deine Daten in ein anderes Konto mit",
+    "body": "Unter Einstellungen → Meine Daten kannst du deine Backlogs, Notizen und Originale als ZIP herunterladen. Du entscheidest, ob deine Aufnahmen und Notizen anderer in deinen Backlogs dabei sind. Prüfe die Übersicht vor dem Import. Die privaten Kopien ersetzen keine vorhandenen Daten."
+  },
+  "fr": {
+    "title": "Transférez vos données vers un autre compte",
+    "body": "Dans Paramètres → Mes données, téléchargez vos backlogs, notes et originaux au format ZIP. Vous pouvez inclure vos enregistrements et les notes des autres dans vos propres backlogs. Vérifiez le résumé avant l’import. Les copies privées ne remplacent pas vos données."
+  }
+}

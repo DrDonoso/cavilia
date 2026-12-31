@@ -13,7 +13,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import Response
 
-from cavilia import accounts, backlogs, captures, invitations, notes
+from cavilia import accounts, backlogs, captures, invitations, notes, transfer
 from cavilia.config import settings
 from cavilia.db import DB, engine
 from cavilia.processing import worker
@@ -58,7 +58,7 @@ app.add_middleware(
     https_only=settings.secure,
     same_site="lax",
 )
-for module in (accounts, backlogs, captures, invitations, notes):
+for module in (accounts, backlogs, captures, invitations, notes, transfer):
     app.include_router(module.router, prefix="/api")
 
 

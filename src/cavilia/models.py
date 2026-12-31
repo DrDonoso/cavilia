@@ -97,6 +97,15 @@ class LoginSession(Base):
     expires_at: Mapped[datetime]
 
 
+class DataImport(Base):
+    __tablename__ = "data_imports"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    digest: Mapped[str] = mapped_column(primary_key=True)
+
+
 class Invitation(Base):
     __tablename__ = "invitations"
 
@@ -119,7 +128,13 @@ class Backlog(Base):
     description: Mapped[str]
     color: Mapped[str]
     shared: Mapped[bool] = mapped_column(default=False)
+    imported_from_shared: Mapped[bool] = mapped_column(server_default=false())
     columns: Mapped[list[Column]] = mapped_column(JSON, default=initial_columns)
+
+    @property
+    def has_shared_history(self) -> bool:
+        # A private copy still contains collaborative material, but needs its own first-share warning.
+        return self.shared or self.imported_from_shared
 
 
 class Member(Base):

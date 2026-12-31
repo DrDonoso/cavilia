@@ -1,3 +1,5 @@
+import io
+import wave
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -37,6 +39,18 @@ def browser() -> AsyncClient:
 
 def credentials(username: str) -> dict[str, str]:
     return {"username": username, "password": f"{username}-test-password", "locale": "es"}
+
+
+def recording(frames: int = 800) -> bytes:
+    stream = io.BytesIO()
+    with wave.open(stream, "wb") as wav:
+        wav.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+        wav.writeframes(b"\0\0" * frames)
+    return stream.getvalue()
+
+
+def stored_files(path: Path) -> list[Path]:
+    return list(path.iterdir())
 
 
 @pytest.fixture

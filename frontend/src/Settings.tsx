@@ -4,6 +4,7 @@ import { Check, CirclePlay, KeyRound, Mail, RotateCw, UserPlus, X } from 'lucide
 import { api, sessionQuery, startGoogle, type Account, type Models, type Status } from './api/client'
 import { IdentityFields, PasswordField } from './Auth'
 import { RoleOptions, ShareWarning } from './Backlogs'
+import { DataTransfer } from './DataTransfer'
 import { audioSize, messages, useLocale } from './locale'
 import { AccountRow, QuotaSummary } from './Quotas'
 import { Alert, Dialog, Language, LanguageOptions, Loading, useAction } from './ui'
@@ -72,6 +73,7 @@ export function Settings({ onReplay }: { onReplay: () => void }) {
         </div>
       )}
       <Alert error={action.error} />
+      <DataTransfer />
       <h2>{t.settings.aiUsage}</h2>
       <p>{t.settings.reset(reset)}</p>
       <QuotaSummary quota={user.ai_quota} />

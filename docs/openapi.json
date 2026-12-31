@@ -530,6 +530,23 @@
         "title": "ErrorMessage",
         "type": "object"
       },
+      "ExportOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "include_audio": {
+            "default": true,
+            "title": "Include Audio",
+            "type": "boolean"
+          },
+          "include_collaborators": {
+            "default": false,
+            "title": "Include Collaborators",
+            "type": "boolean"
+          }
+        },
+        "title": "ExportOptions",
+        "type": "object"
+      },
       "GoogleStart": {
         "properties": {
           "intent": {
@@ -609,6 +626,34 @@
           "role"
         ],
         "title": "Grant",
+        "type": "object"
+      },
+      "ImportSummary": {
+        "properties": {
+          "backlogs": {
+            "title": "Backlogs",
+            "type": "integer"
+          },
+          "captures": {
+            "title": "Captures",
+            "type": "integer"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "integer"
+          },
+          "recordings": {
+            "title": "Recordings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "backlogs",
+          "notes",
+          "captures",
+          "recordings"
+        ],
+        "title": "ImportSummary",
         "type": "object"
       },
       "InviteInput": {
@@ -1290,6 +1335,10 @@
             "title": "Max Audio Bytes",
             "type": "integer"
           },
+          "max_transfer_bytes": {
+            "title": "Max Transfer Bytes",
+            "type": "integer"
+          },
           "onboarding_pending": {
             "title": "Onboarding Pending",
             "type": "boolean"
@@ -1336,6 +1385,7 @@
           "transcription",
           "classification",
           "max_audio_bytes",
+          "max_transfer_bytes",
           "version"
         ],
         "title": "Status",
@@ -2719,6 +2769,84 @@
           }
         },
         "summary": "Delete Transcript"
+      }
+    },
+    "/api/data/export": {
+      "post": {
+        "operationId": "export_data_api_data_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Export Data"
+      }
+    },
+    "/api/data/import": {
+      "post": {
+        "operationId": "import_data_api_data_import_post",
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Import Data"
       }
     },
     "/api/notes": {

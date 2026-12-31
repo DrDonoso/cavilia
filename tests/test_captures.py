@@ -1,7 +1,5 @@
 import asyncio
-import io
 import json
-import wave
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from decimal import Decimal
@@ -10,6 +8,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from conftest import recording, stored_files
 from httpx import AsyncClient, MockTransport, ReadTimeout, Request, Response
 from sqlalchemy import update
 
@@ -18,18 +17,6 @@ from cavilia.config import settings
 from cavilia.db import sessions
 from cavilia.models import AIUsage, Capture, now
 from cavilia.processing import Candidate, process_one
-
-
-def stored_files(path: Path) -> list[Path]:
-    return list(path.iterdir())
-
-
-def recording(frames: int = 800) -> bytes:
-    stream = io.BytesIO()
-    with wave.open(stream, "wb") as wav:
-        wav.setparams((1, 2, 8000, 0, "NONE", "NONE"))
-        wav.writeframes(b"\0\0" * frames)
-    return stream.getvalue()
 
 
 def provider(monkeypatch: pytest.MonkeyPatch, key: str) -> None:

@@ -66,6 +66,16 @@ Classification uses non-streaming Chat Completions. Read `X-OmniRoute-Response-C
 
 `DELETE /api/captures/{id}` removes the private original. The `/audio` and `/transcript` suffixes remove just one part and return 409 while work is queued or running. Removing the last part clears the attempt ID, detaches notes and leaves a content-free row reserving the request UUID. Such rows are unavailable to private capture operations; replaying an upload against one returns 410 instead of recreating the original.
 
+## Personal ZIP transfers
+
+`POST /api/data/export` takes `{"include_audio":true,"include_collaborators":false}` (the defaults) and returns `application/zip`. It reads a consistent snapshot of the signed-in account. Only owned backlogs are exported, in sidebar order. A note must be visible and either authored by the account or explicitly included from one of its own backlogs. Only the account's originals, reviews and saved views travel with the notes. Removing a reference to a foreign backlog also clears its board and review state.
+
+`manifest.json` contains `format: "cavilia"`, `format_version: 1`, informational `app_version` and `exported_at`, export `options`, and arrays of `backlogs`, `captures` and `notes`. IDs are local to the file. Each optional recording is an `audio/<capture id>.<extension>` entry. Both the ZIP and the sum of unpacked entries must fit `MAX_TRANSFER_MB`; the manifest is limited to 32 MB and the archive to 10,000 recordings, each within `MAX_AUDIO_MB`.
+
+`POST /api/data/import` takes the raw ZIP, not multipart data. The browser reads only the directory and manifest before confirmation. The server independently validates the complete file, checks each recording with `ffprobe`, and maps references only to new rows. Migration `0008` records `(user_id, digest)` in the import transaction; even concurrent retries of identical bytes return `409 already_imported` after the first commit. Imports create no grants or AI jobs. `imported_from_shared` keeps collaborative content out of automatic filing and tag reuse without skipping the new owner's first-share warning.
+
+**Evolving the format:** the ZIP version is not the release tag or Alembic revision. Keep `tests/fixtures/transfer-v1.json` unchanged. For a format change, add a reader and fixture for the new version in `transfer_format.py` and the browser reader in `frontend/src/transfer.ts`. Normalize older versions to the current import model before writing, update the demo writer, and test all previous fixtures. Only emit the latest version. Check the header before interpreting version-specific fields: newer files return `422 newer_transfer`, malformed or unknown files `422 invalid_transfer`, and size violations `413`.
+
 ## Checking changes
 
 Use a dedicated disposable database named **`cavilia_test`**. Tests truncate the tables in this database. Set `POSTGRES_DB=cavilia_test` and the matching database connection variables before running:

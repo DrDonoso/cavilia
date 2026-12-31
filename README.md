@@ -51,6 +51,7 @@ Capture it once instead of deciding where each thought belongs while you're out.
 - **Arrange cards together.** Owners and editors can drag a card within a column or to a specific spot in another column. On touchscreens, hold before dragging, or release without moving to open the **Move up** and **Move down** actions. The board order is shared and saved on drop, independently of each person's list.
 - **Manage a backlog.** Tap **⋯** on a backlog you own to **Edit** its name, color and description, **Share** it with members, or **Delete** it after confirmation. The menu won’t open the keyboard. Under **Edit → Columns** you can customize the board. Deleting a backlog removes access for everyone but keeps each author’s notes private: active notes return to their inbox, archived notes stay in their archive, and originals are untouched.
 - **Share deliberately.** Owners manage members and columns. Editors can change notes. Readers can view them. Sharing a backlog includes existing and archived notes, never the private source recording.
+- **Take your data with you.** Use **Settings → My data** to [export or import a Cavilia ZIP](#move-your-data-between-accounts). Choose whether to include recordings and collaborators’ notes. Review the contents before adding private copies.
 - **Use your own accounts.** Local passwords, optional email invitations and optional Google sign-in. No public registration.
 - **Manage AI usage.** Set a monthly classification budget in USD and a separate transcription allowance in minutes for each account. Everyone can check their own usage in Settings.
 - **Continue on another device.** Install the web app on iOS or Android. Cavilia detects English, Spanish, German or French from your browser before sign-in and defaults to English. Choose **Settings → Language** to change it. Your preference and read release notes follow your account.
@@ -107,7 +108,8 @@ Edit `.env`. Set **`POSTGRES_PASSWORD`** and **`SECRET_KEY`** to different, long
 | --- | --- | --- |
 | `PUBLIC_URL` | `http://localhost:7781` | Exact public origin, including scheme and any nonstandard port, without a path. Used for invitation links, secure cookies and Google. |
 | `CAVILIA_PORT` | `7781` | Published port on the host. Update `PUBLIC_URL` if you change it. |
-| `MAX_AUDIO_MB` | `25` | Maximum bytes per recording or upload, in decimal MB. Align the reverse proxy and provider limits. |
+| `MAX_AUDIO_MB` | `25` | Maximum size of each recording in decimal MB, including recordings in a ZIP. |
+| `MAX_TRANSFER_MB` | `1000` | Maximum size of a personal ZIP and its unpacked contents in decimal MB. |
 | `CAVILIA_TAG` | `latest` | Set a specific release tag to pin the image. |
 
 ### 3. Start and create the administrator
@@ -195,7 +197,7 @@ To switch back, run `docker compose stop speaches`, remove `COMPOSE_PROFILES=tra
 
 ## Install on a phone
 
-Expose the application through a trusted **HTTPS** reverse proxy and set `PUBLIC_URL` accordingly. Forward the entire origin, including `/api`, and allow uploads at least as large as `MAX_AUDIO_MB`. Do not expose PostgreSQL.
+Expose the application through a trusted **HTTPS** reverse proxy and set `PUBLIC_URL` accordingly. Forward the entire origin, including `/api`. Allow `MAX_AUDIO_MB` for recordings and `MAX_TRANSFER_MB` for `/api/data/import`. Allow enough time and temporary disk space for the ZIP and its extracted recordings. Do not expose PostgreSQL.
 
 - **iPhone or iPad:** open in Safari, choose **Share → Add to Home Screen** and open as a web app.
 - **Android:** open in Chrome and choose **Install app** or **Add to Home screen**.
@@ -212,6 +214,18 @@ docker compose up -d
 The version at the bottom of the sidebar has a **green** dot when up to date, **orange** when a newer release is available, and **gray** while checking or when a comparison isn't possible. For tagged builds, the server checks the latest public GitHub Release without sending user or workspace data. It caches the result for an hour and retries failed checks after five minutes. Local builds and the static demo don't contact GitHub.
 
 Select the version to open **What’s new** and browse changes by month. New accounts start with earlier release notes marked as read. Returning users see only unread entries, even when skipping releases. **Settings → About** also shows the installed version.
+
+### Move your data between accounts
+
+1. Open **Settings → My data** and select **Download ZIP**. The ZIP includes the backlogs you own, their order, columns and your saved views, your accessible notes (including archived ones), text captures and transcripts. Your notes in someone else’s backlog become unassigned copies. Notes you can no longer access are not exported.
+2. Recordings are included by default. Turn them off for a smaller ZIP: audio-only originals are omitted, but notes and transcripts remain. If a requested recording is missing, restore it or export without recordings. You can also opt in to other people’s notes in backlogs you own, **never their private originals**. Keep the ZIP safe: it is not encrypted.
+3. Sign in to the destination account, select **Choose ZIP**, review the counts and select **Import copies**. The browser previews the file locally. Importing adds private copies without replacing data, restoring sharing, changing quotas or running AI. Unfinished captures are available for manual processing. The same file can only be imported once per account, even if renamed. Different exports can contain overlapping data.
+
+Both the ZIP and its unpacked contents must fit the destination limits (1 GB by default, up to 10,000 recordings and a 32 MB manifest). Cavilia reads older export formats independently of the app version. If the format is newer than the installed reader, update Cavilia and retry. Invalid or unsupported files leave your workspace unchanged.
+
+### Back up the entire installation
+
+Personal ZIPs do not include accounts, passwords, sessions, invitations or server settings. For disaster recovery, keep a separate installation backup.
 
 Back up `.env` securely, the `pgdata` database and the `audio` volume together. For example, using a POSIX shell in the Compose directory:
 
