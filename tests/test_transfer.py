@@ -244,9 +244,15 @@ async def test_transfer_limits_and_missing_recordings(
     assert (await admin.post(IMPORT, content=chunks())).status_code == 413
     packed = package({"padding": "a" * 1_000_000})
     assert len(packed) < 1_000_000 and (await admin.post(IMPORT, content=packed)).status_code == 413
-    voice = await admin.post(f"/api/captures/audio/{uuid4()}", content=recording(500_000))
+    audio = recording(600_000)
+    voice = await admin.post(f"/api/captures/audio/{uuid4()}", content=audio)
     assert voice.status_code == 201
     assert (await admin.post(EXPORT, json={})).status_code == 413
+    monkeypatch.setattr(settings, "max_transfer_mb", 2)
+    exported = await admin.post(EXPORT, json={})
+    assert int(exported.headers["content-length"]) == len(exported.content)
+    with ZipFile(io.BytesIO(exported.content)) as archive:
+        assert archive.read(f"audio/{voice.json()['id']}.wav") == audio
     stored_files(tmp_path)[0].unlink()
     assert (await admin.post(EXPORT, json={})).json() == {"detail": "transfer_missing_audio"}
     assert (await admin.post(EXPORT, json={"include_audio": False})).status_code == 200

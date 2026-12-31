@@ -1,13 +1,14 @@
 import hashlib
-from collections.abc import AsyncIterator
+from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Annotated
+from tempfile import TemporaryFile
+from typing import IO, Annotated
 from uuid import uuid4
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import and_, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -123,19 +124,30 @@ async def snapshot(
     ), recordings
 
 
-async def download_path() -> AsyncIterator[Path]:
-    async with anyio.TemporaryDirectory() as folder:
-        yield Path(folder) / "export.zip"
+def download_file() -> Iterator[IO[bytes]]:
+    # Keep the same private handle through the last response chunk, including on disconnect.
+    with TemporaryFile() as output:
+        yield output
 
 
-@router.post("/export", response_class=FileResponse, responses={200: {"content": binary_zip}})
+@router.post("/export", response_class=StreamingResponse, responses={200: {"content": binary_zip}})
 async def export_data(
-    options: ExportOptions, db: DB, user: Current, path: Annotated[Path, Depends(download_path)]
-) -> FileResponse:
+    options: ExportOptions,
+    db: DB,
+    user: Current,
+    output: Annotated[IO[bytes], Depends(download_file)],
+) -> StreamingResponse:
     manifest, recordings = await snapshot(db, user, options)
-    await run_in_threadpool(write_archive, path, manifest, recordings)
+    size = await run_in_threadpool(write_archive, output, manifest, recordings)
     filename = f"cavilia-{manifest.exported_at.date()}.zip"
-    return FileResponse(path, filename=filename, media_type="application/zip")
+    return StreamingResponse(
+        iter(lambda: output.read(1024 * 1024), b""),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(size),
+        },
+    )
 
 
 async def receive(request: Request, path: Path) -> str:

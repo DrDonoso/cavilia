@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from shutil import copyfileobj
 from stat import S_ISLNK
-from typing import Annotated, Literal
+from typing import IO, Annotated, Literal
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 from zlib import error as ZlibError
@@ -148,12 +148,12 @@ def check_size(total: int, manifest: int, recordings: int) -> None:
 
 
 def write_archive(
-    path: Path, manifest: ManifestV1, recordings: dict[str, tuple[Path, int | None]]
-) -> None:
+    output: IO[bytes], manifest: ManifestV1, recordings: dict[str, tuple[Path, int | None]]
+) -> int:
     data = manifest.model_dump_json().encode()
     total = len(data)
     check_size(total, len(data), len(recordings))
-    with ZipFile(path, "x") as archive:
+    with ZipFile(output, "w") as archive:
         archive.writestr(MANIFEST, data, compress_type=ZIP_DEFLATED)
         for name, (source, expected) in recordings.items():
             try:
@@ -167,7 +167,10 @@ def write_archive(
                 archive.write(source, name)
             except FileNotFoundError as exc:
                 raise HTTPException(410, "transfer_missing_audio") from exc
-    check_size(path.stat().st_size, len(data), len(recordings))
+    size = output.tell()
+    check_size(size, len(data), len(recordings))
+    output.seek(0)
+    return size
 
 
 @dataclass
