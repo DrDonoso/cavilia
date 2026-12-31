@@ -65,8 +65,6 @@ export const en = {
   },
   quick: {
     title: 'Quick capture',
-    recorder: 'Voice recorder',
-    record: 'Record an idea',
     tap: 'Tap to record',
     waiting: 'Waiting for the microphone…',
     recording: 'Recording…',
@@ -77,9 +75,9 @@ export const en = {
     discard: 'Discard this capture?',
     discardHint: 'This idea hasn’t been sent. If you leave, you’ll lose it.',
     leave: 'Discard and leave',
-    start: 'Start screen',
-    startHint: 'Only when you open the installed app from its icon, for this account on this device.',
-    last: 'Last screen used',
+    start: 'Start in Quick capture',
+    startHint:
+      'Open Quick capture instead of your inbox when you tap the installed app’s icon. Only for this account on this device.',
     shortcuts: 'App shortcuts',
     shortcutsHint:
       'On Android, touch and hold the app icon to see available shortcuts. On iPhone or iPad, copy a link below and use it with Open URLs in Shortcuts.',

@@ -68,8 +68,6 @@ export const de: Messages = {
   },
   quick: {
     title: 'Schnellerfassung',
-    recorder: 'Sprachrekorder',
-    record: 'Idee aufnehmen',
     tap: 'Zum Aufnehmen tippen',
     waiting: 'Warte auf das Mikrofon…',
     recording: 'Aufnahme läuft…',
@@ -80,9 +78,9 @@ export const de: Messages = {
     discard: 'Diese Idee verwerfen?',
     discardHint: 'Du hast die Idee noch nicht gesendet. Wenn du die Seite verlässt, geht sie verloren.',
     leave: 'Verwerfen und verlassen',
-    start: 'Startseite',
-    startHint: 'Gilt für dein Konto auf diesem Gerät, wenn du die installierte App über ihr Symbol öffnest.',
-    last: 'Zuletzt geöffnete Seite',
+    start: 'Mit der Schnellerfassung starten',
+    startHint:
+      'Wenn du auf das Symbol der installierten App tippst, öffnet sich die Schnellerfassung statt des Posteingangs. Das gilt nur für dein Konto auf diesem Gerät.',
     shortcuts: 'App-Kurzbefehle',
     shortcutsHint:
       'Halte unter Android das App-Symbol gedrückt, um die verfügbaren Kurzbefehle zu sehen. Kopiere auf dem iPhone oder iPad einen der folgenden Links und verwende ihn in der App „Kurzbefehle“ mit „URLs öffnen“.',

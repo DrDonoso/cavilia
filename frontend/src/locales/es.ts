@@ -68,8 +68,6 @@ export const es: Messages = {
   },
   quick: {
     title: 'Captura rápida',
-    recorder: 'Grabadora',
-    record: 'Grabar una idea',
     tap: 'Pulsa para grabar',
     waiting: 'Esperando al micrófono…',
     recording: 'Grabando…',
@@ -80,9 +78,9 @@ export const es: Messages = {
     discard: '¿Descartar esta captura?',
     discardHint: 'Todavía no has enviado la idea. Si sales, la perderás.',
     leave: 'Descartar y salir',
-    start: 'Pantalla de inicio',
-    startHint: 'Solo al abrir la aplicación instalada desde su icono, para esta cuenta en este dispositivo.',
-    last: 'Última pantalla utilizada',
+    start: 'Iniciar en Captura rápida',
+    startHint:
+      'Al tocar el icono de la app instalada, abre Captura rápida en vez de la bandeja. Solo para esta cuenta en este dispositivo.',
     shortcuts: 'Accesos directos',
     shortcutsHint:
       'En Android, mantén pulsado el icono de la aplicación para ver los accesos disponibles. En iPhone o iPad, copia un enlace de abajo y úsalo con «Abrir URL» en Atajos.',

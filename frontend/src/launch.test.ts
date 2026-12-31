@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   launchDestination,
   loginDestination,
+  quickStartEnabled,
   rememberGoogleLogin,
-  rememberScreen,
   resumeGoogleLogin,
-  saveStartScreen,
+  saveQuickStart,
 } from './launch'
 
 function deviceStorage() {
@@ -23,22 +23,24 @@ afterEach(() => {
 })
 
 describe('launch destinations', () => {
-  it('keeps last screens per account and never remembers transient or untrusted destinations', () => {
+  it('starts in the inbox unless this account opted into quick capture', () => {
     vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) })
     vi.stubGlobal('localStorage', deviceStorage())
-    saveStartScreen(1, 'last')
-    saveStartScreen(2, '/capture')
-    rememberScreen(1, '/b/42')
-    rememberScreen(2, '/notes')
-    for (const path of ['/settings', '/admin', '/invite#example', '/notes?q=example', '//example.org']) {
-      rememberScreen(1, path)
-    }
-    expect(launchDestination(1)).toBe('/b/42')
-    expect(launchDestination(2)).toBe('/capture')
-    expect(launchDestination(3)).toBe('/')
-    saveStartScreen(1, '/')
-    saveStartScreen(1, 'last')
+    saveQuickStart(2, true)
     expect(launchDestination(1)).toBe('/')
+    expect(launchDestination(2)).toBe('/capture')
+    saveQuickStart(2, false)
+    expect(launchDestination(2)).toBe('/')
+  })
+
+  it('keeps existing capture preferences enabled without accepting other saved paths', () => {
+    vi.stubGlobal('localStorage', deviceStorage())
+    for (const path of ['/capture', '/capture/record']) {
+      localStorage.setItem('cavilia:start:1', path)
+      expect(quickStartEnabled(1)).toBe(true)
+    }
+    localStorage.setItem('cavilia:start:1', '/capture/write')
+    expect(quickStartEnabled(1)).toBe(false)
   })
 
   it('can still launch the inbox if device storage is unavailable', () => {
@@ -78,6 +80,6 @@ describe('launch destinations', () => {
     location.pathname = '/'
     resumeGoogleLogin()
     resumeGoogleLogin()
-    expect(history.replaceState).toHaveBeenCalledExactlyOnceWith(null, '', '/capture/record')
+    expect(history.replaceState).toHaveBeenCalledExactlyOnceWith(null, '', '/capture')
   })
 })

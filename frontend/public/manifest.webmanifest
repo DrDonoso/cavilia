@@ -10,9 +10,9 @@
   "background_color": "#ffffff",
   "shortcuts": [
     {
-      "name": "Record an idea",
-      "name_localized": { "es": "Grabar una idea", "de": "Idee aufnehmen", "fr": "Enregistrer une idée" },
-      "url": "/capture/record"
+      "name": "Quick capture",
+      "name_localized": { "es": "Captura rápida", "de": "Schnellerfassung", "fr": "Capture rapide" },
+      "url": "/capture"
     },
     {
       "name": "Write an idea",

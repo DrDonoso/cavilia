@@ -226,9 +226,11 @@ Grant microphone access when recording. If recording isn't available, select a f
 
 If recording stops unexpectedly, you can listen to any audio Cavilia recovers and decide whether to send or discard it. Nothing is sent automatically. The PWA needs a connection: you can retry an unsent draft while the capture view stays open, but it isn't saved offline.
 
-In the installed app, choose **Settings → Capture and AI → Start screen**. The icon opens **Inbox** by default. Choose **Quick capture**, **Voice recorder** or **Last screen used** instead. The choice applies to this account on this device, not to regular browser tabs. Last screen can reopen a backlog you still have access to; it never restores a draft, a dialog, Settings or Administration. Resuming an already open app leaves you where you were.
+The installed app opens **Inbox** by default. To go straight to **Quick capture**, open the app from its icon and turn on **Settings → Capture and AI → Start in Quick capture**. This switch applies to your account on this device, not to regular browser tabs. Resuming an already open app leaves you where you were.
 
-On supported Android launchers, touch and hold the app icon to **Record an idea**, **Write an idea** or **Open inbox**. On iPhone or iPad, copy the corresponding link from **Settings → Capture and AI → App shortcuts** and use **Open URLs** in Apple Shortcuts. The link may open in your browser instead of the installed app. You can also bookmark `/capture`, `/capture/record` or `/capture/write` on your own origin. Opening the recorder never turns on the microphone: tap to start, then stop and listen, discard or send.
+**Already installed on iPhone or iPad?** Older icons can keep the previous launch URL. Send any pending capture, remove Cavilia from the Home Screen, then add it again from Safari using **Share → Add to Home Screen**. Set the switch inside the newly installed app, not in Safari.
+
+On supported Android launchers, touch and hold the app icon for **Quick capture**, **Write an idea** or **Open inbox**. On iPhone or iPad, copy the corresponding link from **Settings → Capture and AI → App shortcuts** and use **Open URLs** in Apple Shortcuts. The link may open in your browser instead of the installed app. You can also bookmark `/capture` or `/capture/write` on your own origin. Opening Quick capture never turns on the microphone: tap to start, then stop and listen, discard or send.
 
 ## Updates and backups
 

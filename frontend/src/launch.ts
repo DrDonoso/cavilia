@@ -1,10 +1,9 @@
 export const launchUrl = '/?launch=pwa'
-const capturePaths = ['/capture', '/capture/record', '/capture/write'] as const
-export type CapturePath = (typeof capturePaths)[number]
-export type StartScreen = '/' | '/capture' | '/capture/record' | 'last'
+const oldRecorder = '/capture/record'
 
 export function capturePath(pathname: string) {
-  return capturePaths.find((path) => path === pathname)
+  if (pathname === oldRecorder) return '/capture'
+  if (pathname === '/capture' || pathname === '/capture/write') return pathname
 }
 
 function installed() {
@@ -24,38 +23,30 @@ function storage<T>(access: () => T) {
   }
 }
 
-export function startScreen(userId: number): StartScreen {
+export function quickStartEnabled(userId: number) {
   const value = storage(() => localStorage.getItem(`cavilia:start:${userId}`))
-  return value === '/capture' || value === '/capture/record' || value === 'last' ? value : '/'
+  return value === '/capture' || value === oldRecorder
 }
 
-export function saveStartScreen(userId: number, screen: StartScreen) {
+export function saveQuickStart(userId: number, enabled: boolean) {
   return storage(() => {
-    localStorage.setItem(`cavilia:start:${userId}`, screen)
-    if (screen !== 'last') localStorage.removeItem(`cavilia:last:${userId}`)
+    const key = `cavilia:start:${userId}`
+    if (enabled) localStorage.setItem(key, '/capture')
+    else localStorage.removeItem(key)
     return true
   })
 }
 
-function restorable(path: string) {
-  return (
-    capturePath(path) !== undefined ||
-    ['/', '/notes', '/archive', '/originals'].includes(path) ||
-    /^\/b\/[1-9]\d*$/.test(path)
-  )
-}
-
-export function rememberScreen(userId: number, path: string) {
-  if (!installed() || !restorable(path) || startScreen(userId) !== 'last') return
-  storage(() => localStorage.setItem(`cavilia:last:${userId}`, path))
+export function retireLastScreen(userId: number) {
+  storage(() => {
+    localStorage.removeItem(`cavilia:last:${userId}`)
+    const key = `cavilia:start:${userId}`
+    if (localStorage.getItem(key) === 'last') localStorage.removeItem(key)
+  })
 }
 
 export function launchDestination(userId: number) {
-  if (!installed()) return '/'
-  const screen = startScreen(userId)
-  if (screen !== 'last') return screen
-  const last = storage(() => localStorage.getItem(`cavilia:last:${userId}`))
-  return last && restorable(last) ? last : '/'
+  return installed() && quickStartEnabled(userId) ? '/capture' : '/'
 }
 
 export function loginDestination({ pathname, search }: Pick<Location, 'pathname' | 'search'>) {
@@ -81,6 +72,6 @@ export function resumeGoogleLogin() {
   })
   const { pathname, search, hash } = window.location
   if (pathname !== '/' || search || hash || !destination) return
-  if (destination === launchUrl || capturePath(destination))
-    window.history.replaceState(window.history.state, '', destination)
+  const path = destination === launchUrl ? launchUrl : capturePath(destination)
+  if (path) window.history.replaceState(window.history.state, '', path)
 }

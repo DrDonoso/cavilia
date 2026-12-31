@@ -4,15 +4,17 @@ import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js'
 
 test.use({ locale: 'es-ES' })
 
-test('only the installed app uses the start screen and explicit shortcuts always win', async ({
+test('the quick capture switch affects only the installed app and never overrides shortcuts', async ({
   page,
   browserName,
 }) => {
   const manifest = await (await page.request.get('/manifest.webmanifest')).json()
-  const [record, write, inbox] = manifest.shortcuts
+  const [capture, write, inbox] = manifest.shortcuts
   await page.goto('/settings/capture')
-  const start = page.getByRole('combobox', { name: 'Pantalla de inicio' })
-  await start.selectOption({ label: 'Captura rápida' })
+  const start = page.getByRole('switch', { name: 'Iniciar en Captura rápida' })
+  await expect(start).not.toBeChecked()
+  await start.tap()
+  await expect(start).toBeChecked()
   await page.getByText('Accesos directos', { exact: true }).tap()
   for (const shortcut of manifest.shortcuts) {
     await expect(page.locator(`details a[href="${shortcut.url}"]`)).toBeVisible()
@@ -30,39 +32,33 @@ test('only the installed app uses the start screen and explicit shortcuts always
   await expect(page.getByRole('heading', { name: '¿Qué tienes en mente?' })).toBeVisible()
   await page.getByRole('link', { name: 'Ver bandeja de entrada' }).tap()
   await expect(page).toHaveURL('/')
-  await page.goto('/settings/capture')
-  await start.selectOption({ label: 'Grabadora' })
-  await page.goto(manifest.start_url)
-  await expect(page.getByRole('heading', { name: 'Grabadora' })).toBeVisible()
   await page.goto(write.url)
   await expect(page.getByRole('textbox', { name: 'Escribir una idea' })).toBeFocused()
   await page.goto(inbox.url)
   await expect(page.getByRole('heading', { name: 'Bandeja de entrada' })).toBeVisible()
-  await page.goto(record.url)
-  await expect(page.getByRole('heading', { name: 'Grabadora' })).toBeVisible()
+  await page.goto('/settings/capture')
+  await expect(start).toBeChecked()
+  await start.tap()
+  await expect(start).not.toBeChecked()
+  await page.goto(manifest.start_url)
+  await expect(page.getByRole('heading', { name: 'Bandeja de entrada' })).toBeVisible()
+  await page.goto(capture.url)
+  await expect(page.getByRole('heading', { name: '¿Qué tienes en mente?' })).toBeVisible()
 })
 
-test('last screen restores a visible backlog but not a missing one', async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
-  await page.goto('/settings/capture')
-  await page.getByLabel('Pantalla de inicio').selectOption({ label: 'Última pantalla utilizada' })
-  await navigate(page, 'Casa')
-  await expect(page.getByRole('heading', { name: 'Casa', exact: true })).toBeVisible()
-  await navigate(page, 'Ajustes')
-  await page.goto('/?launch=pwa')
-  await expect(page.getByRole('heading', { name: 'Casa', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Abrir menú' }).tap()
-  await page.getByRole('button', { name: 'Nuevo backlog', exact: true }).tap()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('textbox', { name: 'Nombre del backlog' }).fill('Efímero')
-  await dialog.getByRole('button', { name: 'Crear backlog' }).tap()
-  await expect(page.getByRole('heading', { name: 'Efímero' })).toBeVisible()
-  const temporary = page.url()
-  // Reloading the demo removes the new backlog, just like losing access between launches.
+test('retired last-screen preferences no longer open or remember backlogs', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true })
+    localStorage.setItem('cavilia:start:1', 'last')
+    localStorage.setItem('cavilia:last:1', '/b/1')
+    localStorage.setItem('cavilia:last:2', '/b/2')
+  })
   await page.goto('/?launch=pwa')
   await expect(page.getByRole('heading', { name: 'Bandeja de entrada' })).toBeVisible()
-  await page.goto(temporary)
-  await expect(page.getByRole('alert')).toContainText('no tienes acceso')
+  await navigate(page, 'Casa')
+  await expect(page.getByRole('heading', { name: 'Casa', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('cavilia:last:1'))).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('cavilia:last:2'))).toBe('/b/2')
 })
 
 test('quick capture waits for a tap and offers audio upload when microphone permission is denied', async ({
@@ -82,6 +78,7 @@ test('quick capture waits for a tap and offers audio upload when microphone perm
     })
   })
   await page.goto('/capture/record')
+  await expect(page).toHaveURL('/capture')
   const mic = page.getByRole('button', { name: 'Pulsa para grabar' })
   await expect(mic).toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => sessionStorage.getItem('asked'))).toBeNull()
@@ -107,7 +104,6 @@ test('quick capture waits for a tap and offers audio upload when microphone perm
   expect(content).toEqual({ size: sample.buffer.length, type: 'application/octet-stream' })
   await page.getByRole('button', { name: 'Descartar audio' }).tap()
   await expect(mic).toBeVisible()
-  await page.getByRole('link', { name: 'Captura rápida' }).tap()
   await page.locator('input[type=file]').setInputFiles(sample)
   await page.getByRole('button', { name: 'Enviar captura' }).tap()
   await expect(page.getByRole('status')).toHaveText('Captura guardada en privado')

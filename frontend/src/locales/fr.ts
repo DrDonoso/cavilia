@@ -69,8 +69,6 @@ export const fr: Messages = {
   },
   quick: {
     title: 'Capture rapide',
-    recorder: 'Dictaphone',
-    record: 'Enregistrer une idée',
     tap: 'Appuyez pour enregistrer',
     waiting: 'En attente du micro…',
     recording: 'Enregistrement en cours…',
@@ -81,9 +79,9 @@ export const fr: Messages = {
     discard: 'Abandonner cette capture ?',
     discardHint: 'Vous n’avez pas encore envoyé votre idée. Si vous quittez cette page, elle sera perdue.',
     leave: 'Abandonner et quitter',
-    start: 'Écran de démarrage',
-    startHint: 'Pour ce compte sur cet appareil, uniquement si vous ouvrez l’app installée depuis son icône.',
-    last: 'Dernier écran utilisé',
+    start: 'Démarrer en capture rapide',
+    startHint:
+      'Lorsque vous touchez l’icône de l’app installée, la capture rapide s’ouvre à la place de la boîte de réception. Ce réglage ne concerne que ce compte sur cet appareil.',
     shortcuts: 'Raccourcis de l’app',
     shortcutsHint:
       'Sur Android, appuyez longuement sur l’icône de l’app pour voir les raccourcis disponibles. Sur iPhone ou iPad, copiez un lien ci-dessous et utilisez l’action « Ouvrir les URL » dans Raccourcis.',

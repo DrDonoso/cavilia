@@ -6,7 +6,7 @@ import '@fontsource-variable/inter/index.css'
 import { sessionQuery } from './api/client'
 import { Auth } from './Auth'
 import { QuickCapture } from './Capture'
-import { capturePath, launchDestination, launchUrl, resumeGoogleLogin } from './launch'
+import { capturePath, launchDestination, launchUrl, resumeGoogleLogin, retireLastScreen } from './launch'
 import { browserLocale, LocaleContext, messages } from './locale'
 import { LoadError, Loading } from './ui'
 import './style.css'
@@ -29,6 +29,10 @@ function Root() {
   const link = pathname === '/reset-password' ? 'reset' : pathname === '/verify-email' ? 'verify' : null
   const capture = capturePath(pathname)
   const locale = session.data?.user?.locale ?? language
+  const userId = session.data?.user?.id
+  useEffect(() => {
+    if (userId !== undefined) retireLastScreen(userId)
+  }, [userId])
   useEffect(() => {
     document.documentElement.lang = locale
   }, [locale])
@@ -57,12 +61,14 @@ function Root() {
       />
     )
   } else if (pathname + search === launchUrl) {
-    screen = <Navigate replace to={launchDestination(status.user.id)} state="pwa-launch" />
+    screen = <Navigate replace to={launchDestination(status.user.id)} />
+  } else if (capture && capture !== pathname) {
+    screen = <Navigate replace to={capture} />
   } else if (capture) {
     screen = (
       <QuickCapture
         key={`${status.user.id}:${capture}`}
-        path={capture}
+        writing={capture === '/capture/write'}
         userId={status.user.id}
         maxBytes={status.max_audio_bytes}
         offline={session.isError}
