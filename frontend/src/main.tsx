@@ -14,7 +14,7 @@ const client = new QueryClient({
 async function start() {
   if (import.meta.env.MODE === 'demo') {
     const { worker } = await import('./demo/worker')
-    await worker.start({ onUnhandledRequest: 'bypass', quiet: true })
+    await worker.start({ onUnhandledFrame: 'bypass', quiet: true })
   } else if ('serviceWorker' in navigator && import.meta.env.PROD) {
     navigator.serviceWorker.register('/sw.js').catch((error) => console.error('Service worker', error))
   }
