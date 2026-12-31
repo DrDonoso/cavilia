@@ -38,9 +38,9 @@ Use `PUBLIC_URL` for `/reset-password#…` and `/verify-email#…`. The client r
 
 ### Quick capture and PWA launch
 
-After `GET /api/auth/status`, `main.tsx` renders `/capture`, `/capture/record` and `/capture/write` without loading the workspace bundle or fetching its lists. These routes share the inbox composer's recorder, upload limit and request ID handling. On success they evict the account's inactive workspace query; the next visit to the workspace fetches fresh data. Opening the recorder is not a microphone gesture. Keep drafts and recordings in memory only.
+After `GET /api/auth/status`, `main.tsx` renders `/capture` and `/capture/write` without loading the workspace bundle or fetching its lists. Older `/capture/record` shortcuts redirect to `/capture`. These routes share the inbox composer's recorder, upload limit and request ID handling. On success they evict the account's inactive workspace query; the next visit to the workspace fetches fresh data. Opening Quick capture is not a microphone gesture. Keep drafts and recordings in memory only.
 
-`/?launch=pwa` is the manifest entry point. Only standalone launches consult the account's local start screen; `/` always means Inbox. Replace the launch entry rather than adding a history step. Only **Last screen used** records a validated page path, including a visible backlog ID, never search parameters or fragments. A missing restored backlog falls back to Inbox. A direct link to the same inaccessible ID still shows an error. Google sign-in can carry a single allowed capture or launch destination through the redirect in tab storage; account links and authentication errors take precedence.
+`/?launch=pwa` is the manifest entry point. Only standalone launches consult the account's local **Start in Quick capture** switch; `/` always means Inbox. Replace the launch entry rather than adding a history step. Existing Quick capture and recorder preferences count as enabled. All other values open Inbox. The client clears the old last-screen preference and saved path for the signed-in account and no longer tracks navigation. Google sign-in can carry a single allowed capture or launch destination through the redirect in tab storage; account links and authentication errors take precedence.
 
 ### Workspace
 

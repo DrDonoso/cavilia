@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -18,7 +18,6 @@ import {
   X,
 } from 'lucide-react'
 import { api, sessionQuery, type Account, type Backlog, type Capture, type Note, type Status } from './api/client'
-import { rememberScreen } from './launch'
 import { useLocale } from './locale'
 import { Alert, Brand, Dialog, LoadError, Loading, useAction, useNotice } from './ui'
 import { WorkspaceContext, type EditorTarget, useWorkspace } from './workspace'
@@ -149,10 +148,6 @@ function Shell({
     { to: '/archive', icon: Archive, label: t.nav.archive },
   ]
   const page = pages.find((item) => item.to === location.pathname)
-  const current = selected ? `/b/${selected.id}` : page?.to
-  useLayoutEffect(() => {
-    if (current) rememberScreen(user.id, current)
-  }, [current, user.id])
   const title =
     selected?.title ?? page?.label ?? (location.pathname === '/admin' ? t.nav.admin : t.nav.settings)
   useEffect(() => {
@@ -327,8 +322,6 @@ function Shell({
               element={
                 selected ? (
                   <Library key={selected.id} mode="backlog" backlog={selected} />
-                ) : location.state === 'pwa-launch' ? (
-                  <Navigate replace to="/" />
                 ) : (
                   <Alert error="not_found" />
                 )

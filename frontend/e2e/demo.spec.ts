@@ -64,10 +64,10 @@ test('the capture dialog stays in the backlog and the quick page refreshes the i
   await expect(page.getByText('New paper sizes')).toBeVisible()
 })
 
-test('a failed start screen change reports the error and keeps the previous selection', async ({ page }) => {
+test('a failed quick capture switch reports the error and keeps the previous setting', async ({ page }) => {
   await page.goto('/settings/capture')
-  const start = page.getByRole('combobox', { name: 'Start screen' })
-  await expect(start).toBeVisible()
+  const start = page.getByRole('switch', { name: 'Start in Quick capture' })
+  await expect(start).not.toBeChecked()
   await page.evaluate(() => {
     Object.defineProperty(window, 'localStorage', {
       get() {
@@ -75,9 +75,9 @@ test('a failed start screen change reports the error and keeps the previous sele
       },
     })
   })
-  await start.selectOption({ label: 'Voice recorder' })
+  await start.press('Space')
   await expect(page.getByRole('alert')).toContainText('Couldn’t save the start screen')
-  await expect(start).toHaveValue('/')
+  await expect(start).not.toBeChecked()
 })
 
 test('settings tabs support keyboard navigation, direct links and the existing news dialog', async ({ page }) => {

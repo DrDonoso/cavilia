@@ -2093,8 +2093,41 @@ dialog::backdrop {
   min-height: 33px;
   padding: 5px 8px;
 }
-.quick-start small {
-  flex-basis: 100%;
+.setting.quick-start {
+  gap: 4px;
+}
+.quick-start label {
+  width: 100%;
+  min-height: 44px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+}
+.quick-start input {
+  appearance: none;
+  flex: 0 0 46px;
+  margin: 0;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--muted);
+  cursor: pointer;
+}
+.quick-start input::before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.14s;
+}
+.quick-start input:checked {
+  background: var(--accent);
+}
+.quick-start input:checked::before {
+  transform: translateX(20px);
 }
 .quick-shortcuts {
   padding: 14px 0;

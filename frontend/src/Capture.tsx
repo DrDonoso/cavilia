@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useBlocker } from 'react-router-dom'
 import {
@@ -25,7 +25,6 @@ import {
 } from 'lucide-react'
 import { api, clientId, type Capture } from './api/client'
 import { ActionMenu, useContextMenu } from './ContextMenu'
-import { rememberScreen, type CapturePath } from './launch'
 import { audioSize, useLocale } from './locale'
 import { SwipeRow } from './SwipeRow'
 import { Alert, Brand, ConfirmDelete, Dialog, useAction, useNotice } from './ui'
@@ -375,12 +374,12 @@ export function CaptureBox({ onSave }: { onSave?: () => void }) {
 }
 
 export function QuickCapture({
-  path,
+  writing,
   userId,
   maxBytes,
   offline,
 }: {
-  path: CapturePath
+  writing: boolean
   userId: number
   maxBytes: number
   offline: boolean
@@ -395,18 +394,13 @@ export function QuickCapture({
   const { file, recording, waiting, text, pending, error } = draft
   const dirty = Boolean(file || recording || text)
   const blocker = useBlocker(dirty)
-  const showMic = path !== '/capture/write' && !recording && !file
-  const title = {
-    '/capture': t.quick.title,
-    '/capture/record': t.quick.recorder,
-    '/capture/write': t.capture.write,
-  }[path]
-  const prompt = path === '/capture' ? t.capture.placeholder : title
+  const showMic = !writing && !recording && !file
+  const title = writing ? t.capture.write : t.quick.title
+  const prompt = writing ? t.capture.write : t.capture.placeholder
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     document.title = `${title} · Cavilia`
-    rememberScreen(userId, path)
-  }, [userId, path, title])
+  }, [title])
   useEffect(() => {
     if (!dirty || pending) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -436,14 +430,12 @@ export function QuickCapture({
             {error === 'audio_too_large' && (
               <small>{t.settings.audioLimit} · {draft.limit}</small>
             )}
-            {(path === '/capture' || error) && (
-              <div className="quick-choices">
-                <Link className="secondary" to="/capture/write" replace>
-                  <PenLine /> {t.quick.write}
-                </Link>
-                <AttachAudio draft={draft} quick />
-              </div>
-            )}
+            <div className="quick-choices">
+              <Link className="secondary" to="/capture/write" replace>
+                <PenLine /> {t.quick.write}
+              </Link>
+              <AttachAudio draft={draft} quick />
+            </div>
             <small className="quick-private">
               <Lock size={14} /> {t.note.privateInbox}
             </small>
@@ -451,7 +443,7 @@ export function QuickCapture({
         ) : (
           <CaptureEditor draft={draft} quick />
         )}
-        {path !== '/capture' && !recording && !file && (
+        {writing && (
           <Link className="quiet" to="/capture" replace>
             <ArrowLeft size={16} /> {t.quick.title}
           </Link>

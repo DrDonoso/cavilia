@@ -1,0 +1,20 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "en": {
+    "title": "Start in Quick capture",
+    "body": "If you already installed Cavilia on iOS, remove it from your Home Screen and add it again in Safari via Share → Add to Home Screen. Open Cavilia from the new icon and turn on “Start in Quick capture” in Settings → Capture and AI. Leave it off to open your inbox."
+  },
+  "es": {
+    "title": "Iniciar en Captura rápida",
+    "body": "Si ya tenías Cavilia instalada en iOS, quítala de la pantalla de inicio y vuelve a añadirla desde Safari con Compartir → Añadir a la pantalla de inicio. Abre Cavilia desde el nuevo icono y activa «Iniciar en Captura rápida» en Ajustes → Captura e IA. Si lo dejas desactivado, se abrirá la bandeja."
+  },
+  "de": {
+    "title": "Mit der Schnellerfassung starten",
+    "body": "Wenn du Cavilia bereits unter iOS installiert hast, entferne die App vom Home-Bildschirm und füge sie in Safari über „Teilen → Zum Home-Bildschirm“ erneut hinzu. Öffne Cavilia über das neue Symbol und aktiviere unter „Einstellungen → Erfassung und KI“ die Option „Mit der Schnellerfassung starten“. Andernfalls öffnet sich der Posteingang."
+  },
+  "fr": {
+    "title": "Démarrer en capture rapide",
+    "body": "Si vous aviez déjà installé Cavilia sur iOS, retirez l’app de l’écran d’accueil, puis ajoutez-la de nouveau dans Safari via Partager → Sur l’écran d’accueil. Ouvrez Cavilia depuis la nouvelle icône et activez « Démarrer en capture rapide » dans Paramètres → Capture et IA. Sinon, la boîte de réception s’ouvrira."
+  }
+}

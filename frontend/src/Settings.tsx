@@ -25,7 +25,7 @@ import { IdentityFields } from './Auth'
 import { RoleOptions, ShareWarning } from './Backlogs'
 import { useMobileLayout } from './ContextMenu'
 import { DataTransfer } from './DataTransfer'
-import { saveStartScreen, startScreen } from './launch'
+import { quickStartEnabled, saveQuickStart } from './launch'
 import { audioSize, messages, useLocale } from './locale'
 import { PasswordDialog, PasswordField, PasswordSettings } from './Passwords'
 import { AccountRow, QuotaSummary } from './Quotas'
@@ -245,36 +245,27 @@ function AccountSettings() {
 function QuickCaptureSettings() {
   const { t } = useLocale()
   const { user } = useWorkspace()
-  const [start, setStart] = useState(() => startScreen(user.id))
+  const [enabled, setEnabled] = useState(() => quickStartEnabled(user.id))
   const [error, setError] = useState(false)
-  const options = [
-    ['/', t.nav.inbox],
-    ['/capture', t.quick.title],
-    ['/capture/record', t.quick.recorder],
-    ['last', t.quick.last],
-  ] as const
   return (
     <>
       <h2>{t.quick.title}</h2>
       <div className="setting quick-start">
-        <label htmlFor="start-screen">{t.quick.start}</label>
-        <select
-          id="start-screen"
-          value={start}
-          aria-describedby="start-hint"
-          onChange={(event) => {
-            const [screen] = options[event.currentTarget.selectedIndex]
-            if (!saveStartScreen(user.id, screen)) return setError(true)
-            setError(false)
-            setStart(screen)
-          }}
-        >
-          {options.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <label>
+          {t.quick.start}
+          <input
+            type="checkbox"
+            role="switch"
+            checked={enabled}
+            aria-describedby="start-hint"
+            onChange={(event) => {
+              const next = event.currentTarget.checked
+              if (!saveQuickStart(user.id, next)) return setError(true)
+              setError(false)
+              setEnabled(next)
+            }}
+          />
+        </label>
         <small id="start-hint">{t.quick.startHint}</small>
         <Alert error={error ? 'start_unavailable' : null} />
       </div>
@@ -282,8 +273,8 @@ function QuickCaptureSettings() {
         <summary>{t.quick.shortcuts}</summary>
         <p>{t.quick.shortcutsHint}</p>
         <div className="actions wrap">
-          <Link to="/capture/record">
-            <Mic /> {t.quick.record}
+          <Link to="/capture">
+            <Mic /> {t.quick.title}
           </Link>
           <Link to="/capture/write">
             <PenLine /> {t.capture.write}

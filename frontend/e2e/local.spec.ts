@@ -374,7 +374,7 @@ test('ZIPs downloaded from the API restore recordings to a different account', a
   expect(await played.body()).toEqual(readFileSync(new URL('audio/sample.flac', import.meta.url)))
 })
 
-test('a recorder shortcut survives login and allows review before sending without starting the guide', async ({
+test('an old recorder shortcut opens quick capture after login and allows review before sending', async ({
   page,
 }) => {
   const headers = { 'X-Cavilia': '1' }
@@ -399,7 +399,7 @@ test('a recorder shortcut survives login and allows review before sending withou
   await page.getByRole('button', { name: 'Send capture' }).click()
   await expect(page.getByRole('status')).toContainText('Saved')
   await expect(mic).toBeVisible()
-  await expect(page).toHaveURL('/capture/record')
+  await expect(page).toHaveURL('/capture')
   expect(uploads).toHaveLength(1)
   expect((await (await page.request.get('/api/auth/status')).json()).onboarding_pending).toBe(true)
 })
