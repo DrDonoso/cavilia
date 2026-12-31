@@ -1,6 +1,6 @@
 # Developing Cavilia
 
-The backend lives in `src/cavilia`, migrations in `migrations`, and the React client in `frontend`. Use Python 3.13, uv, Node.js 24, FFmpeg (including `ffprobe`) and PostgreSQL 18. Start with a local copy of `.env.example` named `.env` and fill in the two secrets described in the [README](../README.md).
+The backend lives in `src/cavilia`, migrations in `migrations`, and the React client in `frontend`. Use Python 3.13, uv, Node.js 26, FFmpeg (including `ffprobe`) and PostgreSQL 18. Start with a local copy of `.env.example` named `.env` and fill in the two secrets described in the [README](../README.md).
 
 ## Local development
 
