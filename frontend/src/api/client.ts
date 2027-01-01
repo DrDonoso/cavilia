@@ -1,4 +1,4 @@
-import { rememberGoogleLogin } from '../launch'
+import { localCaptureEnabled, rememberGoogleLogin } from '../launch'
 import type { components } from './schema'
 
 export type Models = components['schemas']
@@ -14,7 +14,12 @@ export type Kind = Note['kind']
 export type Locale = Account['locale']
 
 export const backlogColors = ['iris', 'fern', 'ochre', 'rose', 'blue', 'stone'] as const
-export const sessionQuery = { queryKey: ['session'], queryFn: () => api<Status>('/auth/status') }
+export const sessionQuery = {
+  queryKey: ['session'],
+  queryFn: () => api<Status>('/auth/status', 'GET', undefined, {
+    signal: localCaptureEnabled() ? AbortSignal.timeout?.(7000) : undefined,
+  }),
+}
 
 export function clientId() {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
@@ -33,8 +38,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path: string, method: string, body?: object) {
+export function temporaryFailure(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    (error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500)
+  )
+}
+
+type RequestOptions = { account?: number; signal?: AbortSignal }
+
+async function request(path: string, method: string, body?: object, options?: RequestOptions) {
   const headers = new Headers({ 'X-Cavilia': '1' })
+  if (options?.account !== undefined) headers.set('X-Cavilia-Account', String(options.account))
   if (body && !(body instanceof Blob)) headers.set('Content-Type', 'application/json')
   let response: Response
   try {
@@ -43,23 +58,31 @@ async function request(path: string, method: string, body?: object) {
       headers,
       credentials: 'same-origin',
       cache: 'no-store',
+      signal: options?.signal,
       body: body instanceof Blob ? body : body && JSON.stringify(body),
     })
   } catch (error) {
-    if (error instanceof TypeError) throw new ApiError('offline', 0)
+    if (error instanceof TypeError || options?.signal?.aborted) throw new ApiError('offline', 0)
     throw error
   }
   if (!response.ok) {
-    const data = response.headers.get('content-type')?.includes('application/json')
-      ? await response.json()
-      : null
-    if (response.status === 401 && data?.detail === 'login_required') {
+    let detail: unknown
+    if (response.headers.get('content-type')?.includes('application/json')) {
+      try {
+        detail = (await response.json())?.detail
+      } catch (error) {
+        // A truncated error response still carries the HTTP status and retry policy.
+        if (!(error instanceof SyntaxError || error instanceof TypeError || options?.signal?.aborted)) throw error
+      }
+    }
+    const expired = response.status === 401 && (detail === 'login_required' || options?.account !== undefined)
+    if (path !== '/auth/status' && (expired || detail === 'account_changed')) {
       window.dispatchEvent(new Event('cavilia:expired'))
     }
     const fallback = response.status === 413 && path.startsWith('/data/') ? 'transfer_too_large' : 'unavailable'
     const seconds = Number(response.headers.get('Retry-After'))
     throw new ApiError(
-      typeof data?.detail === 'string' ? data.detail : fallback,
+      typeof detail === 'string' ? detail : fallback,
       response.status,
       Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined,
     )
@@ -67,10 +90,31 @@ async function request(path: string, method: string, body?: object) {
   return response
 }
 
-export function api<T = void>(path: string, method?: string, body?: object): Promise<T>
-export async function api(path: string, method = 'GET', body?: object): Promise<unknown> {
-  const response = await request(path, method, body)
-  return response.status === 204 ? undefined : response.json()
+export function api<T = void>(path: string, method?: string, body?: object, options?: RequestOptions): Promise<T>
+export async function api(
+  path: string,
+  method = 'GET',
+  body?: object,
+  options?: RequestOptions,
+): Promise<unknown> {
+  const response = await request(path, method, body, options)
+  if (response.status === 204) return undefined
+  try {
+    return await response.json()
+  } catch (error) {
+    if (error instanceof TypeError || options?.signal?.aborted) throw new ApiError('offline', 0)
+    if (error instanceof SyntaxError) throw new ApiError('unavailable', 502)
+    throw error
+  }
+}
+
+export async function uploadCapture(id: string, content: string | Blob, account?: number) {
+  const options = account === undefined ? undefined : { account, signal: AbortSignal.timeout?.(120_000) }
+  const saved =
+    typeof content === 'string'
+      ? await api<Capture>('/captures/text', 'POST', { request_id: id, text: content }, options)
+      : await api<Capture>(`/captures/audio/${id}`, 'POST', content, options)
+  if (!Number.isSafeInteger(saved?.id)) throw new ApiError('unavailable', 502)
 }
 
 export async function exportData(options: Models['ExportOptions']) {

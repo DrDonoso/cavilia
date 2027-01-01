@@ -279,6 +279,32 @@ async def test_unknown_duration_needs_an_unlimited_account_or_a_fresh_measuremen
     assert (await my_quota(admin))["transcription_ms"] == 100
 
 
+async def test_queued_uploads_require_the_original_account(
+    admin: AsyncClient, member: AsyncClient, tmp_path: Path
+) -> None:
+    owner = (await admin.get("/api/auth/status")).json()["user"]["id"]
+    headers = {"X-Cavilia-Account": str(owner)}
+    data = {"request_id": str(uuid4()), "text": "A window seat"}
+    path = f"/api/captures/audio/{uuid4()}"
+    for response in (
+        await member.post("/api/captures/text", headers=headers, json=data),
+        await member.post(path, headers=headers, content=recording()),
+    ):
+        assert response.status_code == 409
+        assert response.json() == {"detail": "account_changed"}
+    assert not stored_files(tmp_path)
+    assert (await member.get("/api/captures")).json() == []
+    assert (await admin.get("/api/captures")).json() == []
+
+    for _ in range(2):
+        assert (
+            await admin.post("/api/captures/text", headers=headers, json=data)
+        ).status_code == 201
+        assert (await admin.post(path, headers=headers, content=recording())).status_code == 201
+    assert len((await admin.get("/api/captures")).json()) == 2
+    assert len(stored_files(tmp_path)) == 1
+
+
 async def test_private_audio_size_and_idempotency(
     admin: AsyncClient, member: AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

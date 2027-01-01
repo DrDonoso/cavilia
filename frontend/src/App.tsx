@@ -17,9 +17,20 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
-import { api, sessionQuery, type Account, type Backlog, type Capture, type Note, type Status } from './api/client'
+import {
+  api,
+  sessionQuery,
+  temporaryFailure,
+  type Account,
+  type Backlog,
+  type Capture,
+  type Note,
+  type Status,
+} from './api/client'
+import { forgetCaptureAccount } from './launch'
 import { useLocale } from './locale'
-import { Alert, Brand, Dialog, LoadError, Loading, useAction, useNotice } from './ui'
+import { useDevice } from './Offline'
+import { Alert, Brand, LoadError, Loading, useAction, useNotice } from './ui'
 import { WorkspaceContext, type EditorTarget, useWorkspace } from './workspace'
 import { CaptureBox, Originals } from './Capture'
 import { Library, NoteEditor, SearchDialog } from './Library'
@@ -45,6 +56,7 @@ export default function Workspace({
     null,
   )
   const { notify, notice } = useNotice()
+  const device = useDevice()
   const data = useQuery({
     queryKey: ['workspace', user.id],
     queryFn: async () => {
@@ -74,7 +86,10 @@ export default function Workspace({
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [])
-  if (!data.data) return data.isError ? <LoadError retry={data.refetch} /> : <Loading />
+  if (!data.data) {
+    if (device && temporaryFailure(data.error)) return <Navigate replace to="/capture" />
+    return data.isError ? <LoadError retry={data.refetch} /> : <Loading />
+  }
   return (
     <WorkspaceContext.Provider
       value={{
@@ -96,19 +111,10 @@ export default function Workspace({
       />
       {note && <NoteEditor target={note} close={() => setNote(null)} />}
       {editor && <BacklogDialog {...editor} close={() => setEditor(null)} />}
-      {capture && <CaptureDialog close={() => showCapture(false)} />}
+      {capture && <CaptureBox close={() => showCapture(false)} />}
       {search && <SearchDialog close={() => showSearch(false)} />}
       {notice}
     </WorkspaceContext.Provider>
-  )
-}
-
-function CaptureDialog({ close }: { close: () => void }) {
-  const { t } = useLocale()
-  return (
-    <Dialog title={t.capture.quick} onClose={close}>
-      <CaptureBox onSave={close} />
-    </Dialog>
   )
 }
 
@@ -266,6 +272,7 @@ function Shell({
               onClick={() =>
                 action.run(async () => {
                   await api('/auth/logout', 'POST')
+                  forgetCaptureAccount()
                   await client.cancelQueries()
                   // Leave the workspace before a client-side navigation can refetch private data.
                   window.location.replace('/')

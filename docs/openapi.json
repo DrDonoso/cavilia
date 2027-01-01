@@ -2873,6 +2873,22 @@
               "title": "Request Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "x-cavilia-account",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavilia-Account"
+            }
           }
         ],
         "requestBody": {
@@ -2914,6 +2930,24 @@
     "/api/captures/text": {
       "post": {
         "operationId": "capture_text_api_captures_text_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavilia-account",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavilia-Account"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

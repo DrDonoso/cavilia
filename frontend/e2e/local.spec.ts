@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const password = crypto.randomUUID()
 const readerPassword = crypto.randomUUID()
@@ -402,4 +402,193 @@ test('an old recorder shortcut opens quick capture after login and allows review
   await expect(page).toHaveURL('/capture')
   expect(uploads).toHaveLength(1)
   expect((await (await page.request.get('/api/auth/status')).json()).onboarding_pending).toBe(true)
+})
+
+async function installedApp(page: Page) {
+  await page.context().addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+  const headers = { 'X-Cavilia': '1' }
+  const login = async (username: string, password: string) => {
+    const response = await page.request.post('/api/auth/login', { headers, data: { username, password } })
+    expect(response.status()).toBe(200)
+  }
+  await login('review', password)
+  return { headers, login }
+}
+
+test('the installed app reopens offline and sends only submitted captures once across windows', async ({
+  page, context,
+}) => {
+  const { headers, login } = await installedApp(page)
+  const account = { username: 'offline', password: crypto.randomUUID() }
+  expect((await page.request.post('/api/admin/users', { headers, data: account })).status()).toBe(201)
+  await login(account.username, account.password)
+  const reads = new Set<string>()
+  const attempts: string[] = []
+  context.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (request.method() === 'GET' && pathname.startsWith('/api/')) reads.add(pathname)
+    if (request.method() === 'POST' && pathname === '/api/captures/text')
+      attempts.push(request.postDataJSON().request_id)
+  })
+  await page.goto('/capture')
+  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  const cached = await page.evaluate(async () => {
+    const names = await caches.keys()
+    const urls = await Promise.all(names.map(async (name) => (await caches.open(name)).keys()))
+    return urls.flat().map((request) => new URL(request.url).pathname)
+  })
+  expect(cached).toContain('/index.html')
+  expect(cached.some((url) => /^(\/api\/|\/assets\/App-|\/health)/.test(url))).toBe(false)
+
+  await context.setOffline(true)
+  await page.goto('/?launch=pwa')
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Write', exact: true }).click()
+  const input = page.getByRole('textbox', { name: 'Write an idea' })
+  const local = page.getByRole('button', { name: /On this device/ })
+  const saved = page.getByText('Draft saved on this device')
+  await input.fill('A possible draft')
+  await expect(saved).toBeVisible()
+  await page.reload()
+  await expect(input).toHaveValue('')
+  await local.click()
+  await page.getByRole('button', { name: 'Resume draft' }).click()
+  await expect(input).toHaveValue('A possible draft')
+  await input.fill('Not for upload')
+  await page.getByRole('button', { name: 'New capture' }).click()
+  await input.fill('Paper for the printer')
+  await input.press('Control+Enter')
+  await expect(page.getByText('Pending uploads · 1')).toBeVisible()
+  await page.goto('/capture/record')
+  await expect(page).toHaveURL('/capture')
+  await page.getByRole('button', { name: 'Tap to record' }).click()
+  await expect(page.locator('.capture-info')).toHaveText(/^[1-9].* of 25 MB$/)
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(saved).toBeVisible()
+  await page.getByRole('button', { name: 'Send capture' }).click()
+  await expect(page.getByText('Pending uploads · 2')).toBeVisible()
+  await page.goto('/')
+  await local.click()
+  await expect(page.getByRole('heading', { name: 'Drafts 1' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Pending uploads 2' })).toBeVisible()
+  await page.getByRole('button', { name: /Voice note/ }).click()
+  await page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.play())
+  expect(attempts).toHaveLength(0)
+
+  const other = await context.newPage()
+  await other.goto('/capture')
+  await expect(other.getByText('Pending uploads · 2')).toBeVisible()
+  await context.route('**/api/captures/text', async (route) => {
+    expect((await route.fetch()).status()).toBe(201)
+    await route.abort()
+  }, { times: 1 })
+  await context.setOffline(false)
+  await expect(other.getByRole('button', { name: 'On this device 1' })).toBeVisible({ timeout: 15_000 })
+  expect(attempts).toHaveLength(2)
+  expect(new Set(attempts).size).toBe(1)
+  expect([...reads]).toEqual(['/api/auth/status'])
+  const originals = await (await page.request.get('/api/captures')).json()
+  expect(originals).toHaveLength(2)
+  expect(originals[0].has_audio).toBe(true)
+  expect(originals[1].text).toBe('Paper for the printer')
+  await expect(page.getByText('Not for upload', { exact: true })).toBeVisible()
+})
+
+test('local drafts and queued uploads stay private through a server outage, account change and logout', async ({
+  page, context,
+}) => {
+  const { login } = await installedApp(page)
+  await page.goto('/')
+  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  const input = page.getByRole('textbox', { name: 'Write an idea' })
+  await input.fill('Private inbox draft')
+  await expect(page.getByText('Draft saved on this device')).toBeVisible()
+  await page.getByRole('button', { name: 'Capture', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox').fill('Private modal draft')
+  await expect(dialog.getByText('Draft saved on this device')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await page.route('**/api/auth/status', (route) => route.fulfill({ status: 503 }))
+  await page.goto('/capture/write')
+  await input.fill('Private queued upload')
+  await page.getByRole('button', { name: 'Send capture' }).click()
+  await expect(page.getByText('Pending uploads · 1')).toBeVisible()
+  await login('reader', readerPassword)
+  await page.unroute('**/api/auth/status')
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('button', { name: 'On this device 0' })).toBeVisible()
+  await page.getByRole('link', { name: 'View inbox' }).click()
+  await expect(page.getByText('Private queued upload')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await context.setOffline(true)
+  await page.goto('/capture')
+  await expect(page.getByRole('alert')).toContainText('Unable to reach')
+  await expect(page.getByRole('button', { name: /On this device/ })).toHaveCount(0)
+  await context.setOffline(false)
+  await login('review', password)
+  await page.goto('/capture')
+  await page.getByRole('button', { name: 'On this device 2' }).click()
+  await expect(dialog.getByText('Private inbox draft')).toBeVisible()
+  await expect(dialog.getByText('Private modal draft')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'View inbox' }).click()
+  await expect(page.getByText('Private queued upload', { exact: true })).toHaveCount(1)
+})
+
+test('a storage failure keeps the editor intact and rejected audio does not block other uploads', async ({
+  page,
+}) => {
+  await installedApp(page)
+  await page.goto('/capture/write')
+  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function () {
+      IDBObjectStore.prototype.put = put
+      throw new DOMException('Full', 'QuotaExceededError')
+    }
+  })
+  const input = page.getByRole('textbox', { name: 'Write an idea' })
+  await input.fill('Keep this in the editor')
+  await expect(page.getByRole('alert')).toContainText('Not enough space')
+  await expect(input).toHaveValue('Keep this in the editor')
+  await expect(page.getByRole('button', { name: 'On this device 0' })).toBeVisible()
+  await input.fill('')
+  await page.getByRole('link', { name: 'Quick capture' }).click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'empty-sample.wav', mimeType: 'audio/wav', buffer: Buffer.from('not an audio stream'),
+  })
+  await page.getByRole('button', { name: 'Send capture' }).click()
+  await expect(page.getByText('Check pending uploads · 1')).toBeVisible()
+  await page.getByRole('link', { name: 'Write', exact: true }).click()
+  await input.fill('This one can upload')
+  await input.press('Control+Enter')
+  await expect(page.getByText('Saved to your private inbox')).toBeVisible()
+  await page.getByRole('button', { name: 'On this device 1' }).click()
+  await expect(page.getByRole('alert')).toContainText('Select a valid')
+  await page.getByRole('button', { name: 'Delete from device' }).click()
+  await page.getByRole('dialog', { name: 'Delete from device' }).getByRole('button', { name: 'Delete from device' }).click()
+  await expect(page.getByText('There are no drafts or pending uploads on this device.')).toBeVisible()
+})
+
+test('an expired session cannot reopen local drafts from a stale status response', async ({ page, context }) => {
+  await installedApp(page)
+  await page.goto('/capture/write')
+  await page.getByRole('textbox').fill('Recover only after sign-in')
+  await expect(page.getByText('Draft saved on this device')).toBeVisible()
+  await page.route('**/api/auth/status', (route) =>
+    route.fulfill({ status: 401, json: { detail: 'login_required' } }),
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await page.unroute('**/api/auth/status')
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('Unable to reach')
+  await expect(page.getByRole('button', { name: /On this device/ })).toHaveCount(0)
+  await context.setOffline(false)
+  await page.reload()
+  await page.getByRole('button', { name: 'On this device 1' }).click()
+  await expect(page.getByText('Recover only after sign-in')).toBeVisible()
 })

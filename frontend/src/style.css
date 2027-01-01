@@ -1255,6 +1255,82 @@ audio {
   pointer-events: none;
 }
 
+/* Captures on this device */
+.device-panel {
+  margin-top: 10px;
+  text-align: left;
+}
+.quick-capture .device-panel {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.device-status,
+.device-status > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.device-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.device-status {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.device-bar div.device-status {
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.device-status svg {
+  width: 15px;
+  height: 15px;
+}
+.device-warning {
+  color: #885310;
+}
+.device-open {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 44px;
+  gap: 6px;
+}
+.device-open .counter {
+  color: var(--accent);
+  background: var(--lavender);
+  margin: 0;
+}
+.device-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.device-preview {
+  gap: 12px;
+  text-align: left;
+}
+.device-preview svg {
+  color: var(--muted);
+}
+.device-preview[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.device-row p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.device-row .actions button {
+  min-height: 40px;
+  min-width: 40px;
+}
+
 /* Library */
 .list-bar {
   justify-content: space-between;

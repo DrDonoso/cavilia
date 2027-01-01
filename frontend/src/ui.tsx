@@ -60,6 +60,19 @@ export function LoadError({ retry }: { retry: () => void }) {
   )
 }
 
+export function AudioPreview({ file }: { file: Blob }) {
+  const player = useRef<HTMLAudioElement>(null)
+  useEffect(() => {
+    // Never expose a document MIME type on a same-origin preview URL. Upload the original unchanged.
+    const media = /^(audio|video)\//.test(file.type) || file.type === 'application/ogg'
+    const preview = file.slice(0, file.size, media ? file.type : 'application/octet-stream')
+    const url = URL.createObjectURL(preview)
+    player.current!.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return <audio ref={player} controls />
+}
+
 export function Alert({ error }: { error?: string | null }) {
   const { t } = useLocale()
   return error ? (

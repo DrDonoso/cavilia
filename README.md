@@ -224,13 +224,25 @@ Expose the application through a trusted **HTTPS** reverse proxy and set `PUBLIC
 
 Grant microphone access when recording. If recording isn't available, select a file or type instead. **Keep Cavilia in the foreground.** While you record, Cavilia asks the device to keep the screen on. If the device can't do this, for example in battery saver mode, you'll see a warning and recording will continue. Locking the screen yourself or switching apps can still interrupt the recording.
 
-If recording stops unexpectedly, you can listen to any audio Cavilia recovers and decide whether to send or discard it. Nothing is sent automatically. The PWA needs a connection: you can retry an unsent draft while the capture view stays open, but it isn't saved offline.
+If recording stops unexpectedly, you can listen to any audio Cavilia recovers and decide whether to send or discard it. Stopping the recorder never sends the recording.
 
 The installed app opens **Inbox** by default. To go straight to **Quick capture**, open the app from its icon and turn on **Settings → Capture and AI → Start in Quick capture**. This switch applies to your account on this device, not to regular browser tabs. Resuming an already open app leaves you where you were.
 
-**Already installed on iPhone or iPad?** Older icons can keep the previous launch URL. Send any pending capture, remove Cavilia from the Home Screen, then add it again from Safari using **Share → Add to Home Screen**. Set the switch inside the newly installed app, not in Safari.
+**Does an older iPhone or iPad icon ignore the start switch?** Older icons can keep the previous launch URL. Only in that case, save any drafts elsewhere and confirm pending uploads have reached the server before removing Cavilia from the Home Screen. Add it again from Safari using **Share → Add to Home Screen**. Set the switch inside the newly installed app, not in Safari. Offline capture itself doesn't require reinstallation.
 
 On supported Android launchers, touch and hold the app icon for **Quick capture**, **Write an idea** or **Open inbox**. On iPhone or iPad, copy the corresponding link from **Settings → Capture and AI → App shortcuts** and use **Open URLs** in Apple Shortcuts. The link may open in your browser instead of the installed app. You can also bookmark `/capture` or `/capture/write` on your own origin. Opening Quick capture never turns on the microphone: tap to start, then stop and listen, discard or send.
+
+### Capture offline
+
+Open the **installed app** from its icon and sign in while online. Wait for **Ready for offline use** in Quick capture or Inbox. If the server is unreachable, the app opens Quick capture instead of loading your workspace. Notes, backlogs, server originals and AI still need a connection. Regular browser tabs and the static demo keep unsent content in memory only.
+
+1. Turn on airplane mode with Wi-Fi off. Write an idea, wait for **Draft saved on this device** and select **New capture**. Create another idea and select **Send capture**. Record or attach a short audio clip, review it and send it too.
+2. Close and reopen the app while still offline. The editor starts empty. Open **On this device** to find one draft and two pending uploads. You can resume a draft, preview text or audio, retry an upload or delete the local copy. Deleting a local copy cannot recall an upload the server already received.
+3. Reconnect with the app open, or open it again once online. Check **Originals** for the two uploads. Only captures you chose to send are uploaded, even if you lost the connection during a previous attempt. Your draft stays on the device. Don't rely on uploads while the app is closed.
+
+**Use a trusted device.** The installed app automatically saves drafts in the inbox, the capture dialog and Quick capture, including finished recordings and selected audio files. They stay in this browser's site storage, not in server backups or ZIP exports. While offline, anyone opening the app can access the last active account's local captures. Signing out or detecting an expired session hides them until that account signs back in. A remote sign-out can't be detected offline. This is not password protection for the files on the device.
+
+The normal per-capture limits apply. Cavilia doesn't expire local captures or set an additional storage limit. If saving fails, keep the editor open and free up space or send while online. The browser may reclaim storage, and clearing site data will erase unsent captures.
 
 ## Updates and backups
 
@@ -238,6 +250,8 @@ On supported Android launchers, touch and hold the app icon for **Quick capture*
 docker compose pull
 docker compose up -d
 ```
+
+Offline capture needs no new Compose service, volume or environment setting. Update the application image as usual (change `CAVILIA_TAG` if pinned). At the same HTTPS origin the installed app updates without reinstallation. Open it online; if an old version is still running, close all Cavilia windows and reopen it. Don't clear site data. Public app files and the upload queue use device storage. After reconnecting, the app checks the session and sends queued captures one at a time using the normal server storage and configured AI services.
 
 The version at the bottom of the sidebar has a **green** dot when up to date, **orange** when a newer release is available, and **gray** while checking or when a comparison isn't possible. For tagged builds, the server checks the latest public GitHub Release without sending user or workspace data. It caches the result for an hour and retries failed checks after five minutes. Local builds and the static demo don't contact GitHub.
 
