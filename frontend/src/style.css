@@ -1294,11 +1294,16 @@ audio {
   color: #885310;
 }
 .device-open {
+  grid-column: 2;
   color: var(--accent);
   font-size: 13px;
   font-weight: 550;
   min-height: 44px;
   gap: 6px;
+}
+.quick-capture .device-open:only-child {
+  grid-column: 1 / -1;
+  justify-self: center;
 }
 .device-open .counter {
   color: var(--accent);
@@ -2478,6 +2483,10 @@ dialog::backdrop {
   }
 }
 @media (max-width: 860px) and (max-height: 720px) {
+  .quick-capture .device-panel .notice {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: auto;
+  }
   .side-head {
     padding-block: 10px;
   }

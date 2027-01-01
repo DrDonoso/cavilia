@@ -6,6 +6,7 @@ import {
   rememberGoogleLogin,
   resumeGoogleLogin,
   saveQuickStart,
+  takeOfflineNotice,
 } from './launch'
 
 function deviceStorage() {
@@ -23,6 +24,15 @@ afterEach(() => {
 })
 
 describe('launch destinations', () => {
+  it('announces offline readiness once per account on each device', () => {
+    vi.stubGlobal('localStorage', deviceStorage())
+    expect(takeOfflineNotice(1)).toBe(true)
+    expect(takeOfflineNotice(2)).toBe(true)
+    expect(takeOfflineNotice(1)).toBe(false)
+    vi.stubGlobal('localStorage', deviceStorage())
+    expect(takeOfflineNotice(1)).toBe(true)
+  })
+
   it('starts in the inbox unless this account opted into quick capture', () => {
     vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) })
     vi.stubGlobal('localStorage', deviceStorage())

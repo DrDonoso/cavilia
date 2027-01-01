@@ -69,8 +69,7 @@ export const fr: Messages = {
   },
   device: {
     title: 'Sur cet appareil',
-    ready: 'Disponible hors ligne',
-    notReady: 'Accès hors ligne pas encore prêt',
+    readyNotice: 'Vous pouvez désormais capturer vos idées même si vous perdez la connexion',
     offline: 'Hors ligne',
     saving: 'Enregistrement du brouillon…',
     saved: 'Brouillon enregistré sur cet appareil',

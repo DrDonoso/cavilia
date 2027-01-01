@@ -234,7 +234,7 @@ On supported Android launchers, touch and hold the app icon for **Quick capture*
 
 ### Capture offline
 
-Open the **installed app** from its icon and sign in while online. Wait for **Ready for offline use** in Quick capture or Inbox. If the server is unreachable, the app opens Quick capture instead of loading your workspace. Notes, backlogs, server originals and AI still need a connection. Regular browser tabs and the static demo keep unsent content in memory only.
+Open the **installed app** from its icon and sign in while online. The first time offline capture is ready for your account on this device, a brief message confirms it. **Offline** appears only when Cavilia loses its connection. If the server is unreachable, the app opens Quick capture instead of loading your workspace. Notes, backlogs, server originals and AI still need a connection. Regular browser tabs and the static demo keep unsent content in memory only.
 
 1. Turn on airplane mode with Wi-Fi off. Write an idea, wait for **Draft saved on this device** and select **New capture**. Create another idea and select **Send capture**. Record or attach a short audio clip, review it and send it too.
 2. Close and reopen the app while still offline. The editor starts empty. Open **On this device** to find one draft and two pending uploads. You can resume a draft, preview text or audio, retry an upload or delete the local copy. Deleting a local copy cannot recall an upload the server already received.

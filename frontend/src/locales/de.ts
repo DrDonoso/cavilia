@@ -68,8 +68,7 @@ export const de: Messages = {
   },
   device: {
     title: 'Auf diesem Gerät',
-    ready: 'Offline verfügbar',
-    notReady: 'Offlinezugriff noch nicht bereit',
+    readyNotice: 'Du kannst jetzt auch dann Ideen erfassen, wenn die Verbindung abbricht',
     offline: 'Offline',
     saving: 'Entwurf wird gespeichert…',
     saved: 'Entwurf auf diesem Gerät gespeichert',

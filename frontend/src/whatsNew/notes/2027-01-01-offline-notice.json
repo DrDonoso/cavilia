@@ -1,0 +1,20 @@
+{
+  "type": "improved",
+  "audience": "all",
+  "en": {
+    "title": "Clearer connection status",
+    "body": "The installed app briefly lets you know the first time offline capture is ready. You’ll only see “Offline” if Cavilia loses its connection."
+  },
+  "es": {
+    "title": "Estado de conexión más claro",
+    "body": "La aplicación instalada te avisa brevemente la primera vez que puedes capturar ideas sin cobertura. Solo verás «Sin conexión» si Cavilia pierde la conexión."
+  },
+  "de": {
+    "title": "Verbindungsstatus klarer erkennbar",
+    "body": "Die installierte App zeigt dir einmal kurz an, dass du Ideen auch offline erfassen kannst. „Offline“ siehst du nur, wenn Cavilia die Verbindung verliert."
+  },
+  "fr": {
+    "title": "Un état de connexion plus clair",
+    "body": "L’app installée vous prévient brièvement dès que la capture hors ligne est prête pour la première fois. « Hors ligne » ne s’affiche que si Cavilia perd la connexion."
+  }
+}
