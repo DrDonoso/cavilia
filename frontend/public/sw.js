@@ -21,7 +21,7 @@ async function activate() {
 self.addEventListener('install', event => event.waitUntil(install()))
 self.addEventListener('activate', event => event.waitUntil(activate()))
 self.addEventListener('message', event => {
-  if (event.data !== 'cavilia:check-shell') return
+  if (event.origin !== self.location.origin || !event.source || event.data !== 'cavilia:check-shell') return
   event.waitUntil(caches.has(cacheName).then(ready => {
     if (ready) event.source.postMessage('cavilia:shell-ready')
   }))
