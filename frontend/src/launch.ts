@@ -56,6 +56,15 @@ export function launchDestination(userId: number) {
   return installed() && quickStartEnabled(userId) ? '/capture' : '/'
 }
 
+export function takeOfflineNotice(userId: number) {
+  return storage(() => {
+    const key = `cavilia:offline-notice:${userId}`
+    if (localStorage.getItem(key)) return false
+    localStorage.setItem(key, '1')
+    return true
+  })
+}
+
 export const captureAccountKey = 'cavilia:capture-account'
 export type CaptureAccount = { userId: number; locale: Locale; maxBytes: number }
 

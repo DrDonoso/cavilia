@@ -65,8 +65,7 @@ export const en = {
   },
   device: {
     title: 'On this device',
-    ready: 'Ready for offline use',
-    notReady: 'Offline access not ready',
+    readyNotice: 'You can now capture ideas even if you lose your connection',
     offline: 'Offline',
     saving: 'Saving draft…',
     saved: 'Draft saved on this device',

@@ -68,8 +68,7 @@ export const es: Messages = {
   },
   device: {
     title: 'En este dispositivo',
-    ready: 'Disponible sin conexión',
-    notReady: 'Aún no disponible sin conexión',
+    readyNotice: 'Ya puedes capturar ideas aunque pierdas la conexión',
     offline: 'Sin conexión',
     saving: 'Guardando borrador…',
     saved: 'Borrador guardado en este dispositivo',

@@ -404,6 +404,8 @@ test('an old recorder shortcut opens quick capture after login and allows review
   expect((await (await page.request.get('/api/auth/status')).json()).onboarding_pending).toBe(true)
 })
 
+const readyNotice = 'You can now capture ideas even if you lose your connection'
+
 async function installedApp(page: Page) {
   await page.context().addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
   const headers = { 'X-Cavilia': '1' }
@@ -431,7 +433,13 @@ test('the installed app reopens offline and sends only submitted captures once a
       attempts.push(request.postDataJSON().request_id)
   })
   await page.goto('/capture')
-  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  const notice = page.getByText(readyNotice)
+  await expect(notice).toBeVisible()
+  await expect(notice).toBeHidden()
+  await expect(page.locator('.device-bar')).toHaveText('On this device 0')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'On this device 0' })).toBeVisible()
+  await expect(notice).toHaveCount(0)
   const cached = await page.evaluate(async () => {
     const names = await caches.keys()
     const urls = await Promise.all(names.map(async (name) => (await caches.open(name)).keys()))
@@ -484,6 +492,8 @@ test('the installed app reopens offline and sends only submitted captures once a
   }, { times: 1 })
   await context.setOffline(false)
   await expect(other.getByRole('button', { name: 'On this device 1' })).toBeVisible({ timeout: 15_000 })
+  await expect(other.getByText(readyNotice)).toHaveCount(0)
+  await expect(other.getByText('Offline', { exact: true })).toHaveCount(0)
   expect(attempts).toHaveLength(2)
   expect(new Set(attempts).size).toBe(1)
   expect([...reads]).toEqual(['/api/auth/status'])
@@ -499,7 +509,7 @@ test('local drafts and queued uploads stay private through a server outage, acco
 }) => {
   const { login } = await installedApp(page)
   await page.goto('/')
-  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await expect(page.getByText(readyNotice)).toBeVisible()
   const input = page.getByRole('textbox', { name: 'Write an idea' })
   await input.fill('Private inbox draft')
   await expect(page.getByText('Draft saved on this device')).toBeVisible()
@@ -541,7 +551,7 @@ test('a storage failure keeps the editor intact and rejected audio does not bloc
 }) => {
   await installedApp(page)
   await page.goto('/capture/write')
-  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await expect(page.getByText(readyNotice)).toBeVisible()
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function () {

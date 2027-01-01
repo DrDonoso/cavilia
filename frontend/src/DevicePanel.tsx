@@ -1,8 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import {
   Check,
   ChevronDown,
-  CloudCheck,
   CloudOff,
   FileText,
   LoaderCircle,
@@ -14,11 +13,27 @@ import {
 } from 'lucide-react'
 import type { Draft } from './Capture'
 import { enqueue, loadContent, removeLocal, type LocalCapture } from './captureStore'
+import { takeOfflineNotice } from './launch'
 import { audioSize, useLocale } from './locale'
 import type { Device } from './Offline'
-import { Alert, AudioPreview, ConfirmDelete, Dialog, useAction } from './ui'
+import { Alert, AudioPreview, ConfirmDelete, Dialog, useAction, useNotice } from './ui'
 
 type Editor = { draft: Draft; device: Device }
+
+function OfflineReadyNotice({ userId }: { userId: number }) {
+  const { t } = useLocale()
+  const { notify, notice } = useNotice()
+  const show = useEffectEvent(() => notify(t.device.readyNotice))
+  useEffect(() => {
+    const announce = () => {
+      if (document.visibilityState === 'visible' && takeOfflineNotice(userId)) show()
+    }
+    if (document.visibilityState === 'visible') return announce()
+    document.addEventListener('visibilitychange', announce, { once: true })
+    return () => document.removeEventListener('visibilitychange', announce)
+  }, [userId])
+  return notice
+}
 
 export function DevicePanel({ draft, device }: Editor) {
   const { t } = useLocale()
@@ -30,20 +45,20 @@ export function DevicePanel({ draft, device }: Editor) {
   return (
     <div className="device-panel">
       <div className="device-bar">
-        <div role="status" className="device-status">
-          {device.offline ? (
-            <span className="device-warning"><CloudOff /> {t.device.offline}</span>
-          ) : device.ready && !draft.saveError ? (
-            <span><CloudCheck /> {t.device.ready}</span>
-          ) : (
-            <span><CloudOff /> {t.device.notReady}</span>
-          )}
-          {pending.length > 0 && (
-            <span className={failed ? 'danger' : undefined}>
-              {failed ? t.device.attention : t.device.pending} · {pending.length}
-            </span>
-          )}
-        </div>
+        {(device.offline || failed) && (
+          <div role="status" className="device-status">
+            {device.offline && (
+              <span className="device-warning">
+                <CloudOff /> {t.device.offline}
+              </span>
+            )}
+            {pending.length > 0 && (
+              <span className={failed ? 'danger' : undefined}>
+                {failed ? t.device.attention : t.device.pending} · {pending.length}
+              </span>
+            )}
+          </div>
+        )}
         <button
           className="device-open"
           onClick={() => setOpen(true)}
@@ -66,6 +81,7 @@ export function DevicePanel({ draft, device }: Editor) {
         </div>
       )}
       <Alert error={draft.saveError || device.error} />
+      {device.ready && !device.offline && !draft.saveError && <OfflineReadyNotice userId={device.userId} />}
       {open && (
         <Dialog title={t.device.title} onClose={close} focusInput={false}>
           <div className="stack">
