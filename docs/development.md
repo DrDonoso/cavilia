@@ -38,9 +38,19 @@ Use `PUBLIC_URL` for `/reset-password#…` and `/verify-email#…`. The client r
 
 ### Quick capture and PWA launch
 
-After `GET /api/auth/status`, `main.tsx` renders `/capture` and `/capture/write` without loading the workspace bundle or fetching its lists. Older `/capture/record` shortcuts redirect to `/capture`. These routes share the inbox composer's recorder, upload limit and request ID handling. On success they evict the account's inactive workspace query; the next visit to the workspace fetches fresh data. Opening Quick capture is not a microphone gesture. Keep drafts and recordings in memory only.
+After `GET /api/auth/status`, `main.tsx` renders `/capture` and `/capture/write` without loading the workspace bundle or fetching its lists. Older `/capture/record` shortcuts redirect to `/capture`, including offline. These routes share the inbox composer's recorder, upload limit and request ID handling. On success they evict the account's inactive workspace query; the next visit to the workspace fetches fresh data. Opening Quick capture is not a microphone gesture. Regular tabs and the MSW demo keep drafts and recordings in memory only.
 
-`/?launch=pwa` is the manifest entry point. Only standalone launches consult the account's local **Start in Quick capture** switch; `/` always means Inbox. Replace the launch entry rather than adding a history step. Existing Quick capture and recorder preferences count as enabled. All other values open Inbox. The client clears the old last-screen preference and saved path for the signed-in account and no longer tracks navigation. Google sign-in can carry a single allowed capture or launch destination through the redirect in tab storage; account links and authentication errors take precedence.
+`/?launch=pwa` is the manifest entry point. Online, only standalone launches consult the account's local **Start in Quick capture** switch; `/` always means Inbox. Replace the launch entry rather than adding a history step. Existing Quick capture and recorder preferences count as enabled. All other values open Inbox. The client clears the old last-screen preference and saved path for the signed-in account and no longer tracks navigation. Google sign-in can carry a single allowed capture or launch destination through the redirect in tab storage; account links and authentication errors take precedence.
+
+### Offline capture
+
+The production build injects a versioned list of public entry files into `/sw.js`. Precache only that list, without credentials. Never cache authenticated responses, request bodies, API routes, visited URLs or account links. Navigation prefers the network. If the server cannot be reached, eligible pages can load the public shell. Only the installed app may use the minimal local profile (account ID, language and last verified audio limit) to show Quick capture without a session response. It is not an authenticated session. An explicit anonymous response, sign-out or change of account revokes the previous local access, including across windows sharing the session.
+
+`captureStore.ts` stores metadata and content separately in IndexedDB by account and UUID. Read audio into an `ArrayBuffer` before starting the transaction and keep its MIME type; WebKit can reject direct `Blob` writes. Wait for the transaction to commit before acknowledging a local save. Only explicit submission promotes a draft to the upload queue.
+
+Retrying an unchanged upload must keep its UUID, including after an interrupted response. Revalidate the session before draining; send the original owner's numeric ID in `X-Cavilia-Account` on text and audio POSTs. The optional header never grants access: an account mismatch returns `409 account_changed` before saving. Retry temporary failures with backoff, not a deleted original (`410`) or invalid audio. Delete the local copy only on confirmation or explicit discard.
+
+Exercise offline startup with the **production build** and the isolated `local` Playwright project described below. The demo worker is not a substitute. Simulate standalone display, disconnect the browser context, reload from the icon URL, then reconnect. Check both an unsent draft and an explicitly queued upload, and verify that no authenticated URLs appear in the shell cache. See [Capture offline](../README.md#capture-offline) for the device walkthrough.
 
 ### Workspace
 

@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import anyio
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import update
@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from cavilia.accounts import Current
 from cavilia.config import settings
 from cavilia.db import DB
-from cavilia.models import AIUsage, Capture, CaptureState, Note
+from cavilia.models import AIUsage, Capture, CaptureState, Note, User
 from cavilia.notes import private_capture, private_captures
 from cavilia.quotas import current_month, quota_error
 
@@ -41,6 +41,18 @@ class CaptureView(BaseModel):
 class TextCapture(BaseModel):
     request_id: UUID
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100_000)]
+
+
+def capture_author(
+    user: Current, x_cavilia_account: Annotated[int | None, Header()] = None
+) -> User:
+    # Another window can change the session between an outbox check and the upload.
+    if x_cavilia_account is not None and x_cavilia_account != user.id:
+        raise HTTPException(409, "account_changed")
+    return user
+
+
+CaptureAuthor = Annotated[User, Depends(capture_author)]
 
 
 def view(source: Capture) -> CaptureView:
@@ -105,7 +117,7 @@ async def list_captures(db: DB, user: Current) -> list[CaptureView]:
 
 
 @router.post("/text", status_code=201)
-async def capture_text(data: TextCapture, db: DB, user: Current) -> CaptureView:
+async def capture_text(data: TextCapture, db: DB, user: CaptureAuthor) -> CaptureView:
     return view(await save(db, user.id, data.request_id, text=data.text))
 
 
@@ -207,7 +219,9 @@ binary_audio = {"audio/*": {"schema": {"type": "string", "format": "binary"}}}
     status_code=201,
     openapi_extra={"requestBody": {"required": True, "content": binary_audio}},
 )
-async def capture_audio(request_id: UUID, request: Request, db: DB, user: Current) -> CaptureView:
+async def capture_audio(
+    request_id: UUID, request: Request, db: DB, user: CaptureAuthor
+) -> CaptureView:
     length = request.headers.get("content-length")
     if length and length.isdigit() and int(length) > settings.audio_limit:
         raise HTTPException(413, "audio_too_large")

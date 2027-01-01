@@ -2501,7 +2501,9 @@ export interface operations {
     capture_audio_api_captures_audio__request_id__post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-cavilia-account"?: number | null;
+            };
             path: {
                 request_id: string;
             };
@@ -2536,7 +2538,9 @@ export interface operations {
     capture_text_api_captures_text_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-cavilia-account"?: number | null;
+            };
             path?: never;
             cookie?: never;
         };

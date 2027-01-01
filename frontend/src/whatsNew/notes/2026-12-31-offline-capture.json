@@ -1,0 +1,20 @@
+{
+  "type": "new",
+  "audience": "all",
+  "en": {
+    "title": "Capture ideas offline",
+    "body": "Open the installed app online once, then write or record even without a connection. Find drafts under On this device. Only captures you choose to send will upload when Cavilia is open and back online."
+  },
+  "es": {
+    "title": "Captura ideas sin conexión",
+    "body": "Abre una vez la aplicación instalada con conexión y podrás escribir o grabar aunque no tengas cobertura. Recupera tus borradores en «En este dispositivo». Al volver la conexión con Cavilia abierta, solo se subirán las capturas que hayas decidido enviar."
+  },
+  "de": {
+    "title": "Ideen offline erfassen",
+    "body": "Öffne die installierte App einmal mit Internetverbindung. Danach kannst du auch offline schreiben und aufnehmen. Unter „Auf diesem Gerät“ findest du deine Entwürfe. Sobald Cavilia wieder online und geöffnet ist, werden nur die Ideen hochgeladen, die du zum Senden ausgewählt hast."
+  },
+  "fr": {
+    "title": "Capturez vos idées hors ligne",
+    "body": "Ouvrez une fois l’app installée avec une connexion pour pouvoir écrire ou enregistrer hors ligne. Retrouvez vos brouillons dans « Sur cet appareil ». Une fois la connexion rétablie, Cavilia envoie uniquement les captures que vous avez choisi d’envoyer, tant que l’app est ouverte."
+  }
+}

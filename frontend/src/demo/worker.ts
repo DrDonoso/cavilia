@@ -68,6 +68,8 @@ function createNote(input: Models['NewNote']): Note {
 }
 
 async function capture(request: Request, isText: boolean, requestId: string) {
+  const account = request.headers.get('X-Cavilia-Account')
+  if (account !== null && Number(account) !== user.id) return fail('account_changed', 409)
   const text: Models['TextCapture'] | undefined = isText ? await request.json() : undefined
   const blob = isText ? null : await request.blob()
   const key = text?.request_id || requestId

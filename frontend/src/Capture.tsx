@@ -23,11 +23,14 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react'
-import { api, clientId, type Capture } from './api/client'
+import { api, ApiError, clientId, uploadCapture, type Capture } from './api/client'
+import { enqueue, removeLocal, saveDraft, storageError, type LocalCapture } from './captureStore'
 import { ActionMenu, useContextMenu } from './ContextMenu'
+import { DevicePanel } from './DevicePanel'
 import { audioSize, useLocale } from './locale'
+import { useDevice } from './Offline'
 import { SwipeRow } from './SwipeRow'
-import { Alert, Brand, ConfirmDelete, Dialog, useAction, useNotice } from './ui'
+import { Alert, AudioPreview, Brand, ConfirmDelete, Dialog, useAction, useNotice } from './ui'
 import { useWorkspace } from './workspace'
 
 function stopTracks(stream: MediaStream) {
@@ -82,11 +85,17 @@ function useScreenWakeLock(recording: boolean) {
   return state
 }
 
-function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
+function useCapture(maxBytes: number, onSaved: (queued: boolean) => void | Promise<void>) {
   const { t, locale } = useLocale()
   const action = useAction()
+  const device = useDevice()
   const [text, setText] = useState('')
   const [audio, setAudio] = useState<{ file: Blob; interrupted: boolean } | null>(null)
+  const [resumedText, setResumedText] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const current = useRef<LocalCapture | null>(null)
+  const writes = useRef<Promise<string | null>>(Promise.resolve(null))
   const file = audio?.file
   const [recordedBytes, setRecordedBytes] = useState<number | null>(null)
   const recording = recordedBytes !== null
@@ -98,6 +107,8 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
   const mounted = useRef(true)
   const bytes = file?.size ?? recordedBytes
   const limit = audioSize(maxBytes, locale)
+  const saved = !!device && !!current.current && !saving && !saveError
+  const unsafe = recording || waiting || saving || Boolean((text || file) && !saved)
 
   useEffect(() => {
     mounted.current = true
@@ -113,6 +124,51 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
     return () => clearInterval(timer)
   }, [recording])
 
+  useEffect(() => {
+    if (!unsafe || action.pending) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsafe, action.pending])
+
+  function persist(content: string | Blob | null, interrupted = false) {
+    if (!device) return
+    setSaving(true)
+    setSaveError(null)
+    // Serialize changes even if the view unmounts, and wait for the last edit before enqueueing.
+    const write: Promise<string | null> = writes.current
+      .then(async () => {
+        if (writes.current !== write) return null
+        if (content) {
+          const key = current.current ?? { id: clientId(), revision: 0 }
+          current.current = await saveDraft(device.userId, key, content, interrupted)
+        } else if (current.current) {
+          await removeLocal(current.current)
+          current.current = null
+        }
+        return null
+      })
+      .catch(storageError)
+    writes.current = write
+    void write.then((error) => {
+      if (writes.current !== write) return
+      setSaving(false)
+      setSaveError(error)
+      device.changed()
+    })
+  }
+
+  function reset() {
+    requestId.current = ''
+    current.current = null
+    writes.current = Promise.resolve(null)
+    action.setError(null)
+    setSaveError(null)
+    setText('')
+    setResumedText(false)
+    setAudio(null)
+  }
+
   function selectAudio(blob: Blob | null, interrupted = false) {
     requestId.current = ''
     if (blob && (blob.size > maxBytes || !blob.size)) {
@@ -121,6 +177,7 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
     }
     action.setError(null)
     setAudio(blob ? { file: blob, interrupted } : null)
+    persist(blob, interrupted)
   }
   async function record() {
     action.setError(null)
@@ -188,12 +245,33 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
   function send() {
     if (!canSend) return
     void action.run(async () => {
-      requestId.current ||= clientId()
-      if (file) await api(`/captures/audio/${requestId.current}`, 'POST', file)
-      else await api('/captures/text', 'POST', { request_id: requestId.current, text })
-      setText('')
-      selectAudio(null)
-      await onSaved()
+      const failure = await writes.current
+      if (failure === 'local_changed') throw new ApiError(failure, 409)
+      const entry = current.current
+      let queued = false
+      if (entry && device && !failure) {
+        try {
+          await enqueue(entry)
+          queued = true
+        } catch (error) {
+          if (error instanceof ApiError) throw error
+          setSaveError(storageError(error))
+          requestId.current = entry.id
+        }
+      }
+      if (queued && device) {
+        device.changed(true)
+      } else {
+        // Browser tabs and devices where persistence failed can still send explicitly online.
+        requestId.current ||= clientId()
+        await uploadCapture(requestId.current, file ?? text, device?.userId)
+        if (entry && device) {
+          await removeLocal(entry)
+          device.changed()
+        }
+      }
+      reset()
+      await onSaved(queued)
     })
   }
   return {
@@ -201,8 +279,32 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
     write(value: string) {
       requestId.current = ''
       setText(value)
+      if (!value) setResumedText(false)
       action.setError(null)
+      persist(value)
     },
+    resume(entry: LocalCapture, content: string | Blob) {
+      reset()
+      current.current = entry
+      if (typeof content === 'string') {
+        setResumedText(true)
+        setText(content)
+      } else setAudio({ file: content, interrupted: entry.interrupted })
+    },
+    async discard() {
+      if (current.current && device) {
+        await removeLocal(current.current)
+        device.changed()
+      }
+      reset()
+    },
+    reset,
+    saved,
+    saving,
+    saveError,
+    resumedText,
+    unsafe,
+    localId: current.current?.id,
     file,
     interrupted: audio?.interrupted,
     selectAudio,
@@ -221,7 +323,7 @@ function useCapture(maxBytes: number, onSaved: () => void | Promise<void>) {
   }
 }
 
-type Draft = ReturnType<typeof useCapture>
+export type Draft = ReturnType<typeof useCapture>
 
 function AttachAudio({ draft, quick = false }: { draft: Draft; quick?: boolean }) {
   const { t } = useLocale()
@@ -254,21 +356,10 @@ function AttachAudio({ draft, quick = false }: { draft: Draft; quick?: boolean }
   )
 }
 
-function AudioPreview({ file }: { file: Blob }) {
-  const player = useRef<HTMLAudioElement>(null)
-  useEffect(() => {
-    // Never expose a document MIME type on a same-origin preview URL. Upload the original unchanged.
-    const media = /^(audio|video)\//.test(file.type) || file.type === 'application/ogg'
-    const preview = file.slice(0, file.size, media ? file.type : 'application/octet-stream')
-    const url = URL.createObjectURL(preview)
-    player.current!.src = url
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-  return <audio ref={player} controls />
-}
-
 function CaptureEditor({ draft, quick = false }: { draft: Draft; quick?: boolean }) {
   const { t } = useLocale()
+  const [deleting, setDeleting] = useState(false)
+  const deletion = useAction()
   const { recording, elapsed, file, text, waiting, pending, error, send } = draft
   return (
     <div className={`capture-box ${recording ? 'recording' : ''}`}>
@@ -293,9 +384,9 @@ function CaptureEditor({ draft, quick = false }: { draft: Draft; quick?: boolean
           <AudioPreview file={file} />
           <button
             className="icon"
-            onClick={() => draft.selectAudio(null)}
+            onClick={() => draft.saved ? setDeleting(true) : draft.selectAudio(null)}
             aria-label={t.capture.discardAudio}
-            disabled={pending}
+            disabled={pending || draft.saving}
           >
             <X />
           </button>
@@ -358,19 +449,90 @@ function CaptureEditor({ draft, quick = false }: { draft: Draft; quick?: boolean
         )}
       </div>
       {!quick && import.meta.env.MODE === 'demo' && <small className="demo-info">{t.capture.demoHint}</small>}
+      {deleting && (
+        <ConfirmDelete
+          title={t.device.remove}
+          item={t.capture.voiceNote}
+          action={deletion}
+          onClose={() => setDeleting(false)}
+          onConfirm={() => deletion.run(async () => {
+            await draft.discard()
+            setDeleting(false)
+          })}
+        >
+          <p>{t.device.removeHint}</p>
+        </ConfirmDelete>
+      )}
     </div>
   )
 }
 
-export function CaptureBox({ onSave }: { onSave?: () => void }) {
-  const { status, notify, refresh } = useWorkspace()
+function DiscardDialog({ draft, leave, cancel }: { draft: Draft; leave: () => void; cancel: () => void }) {
   const { t } = useLocale()
-  const draft = useCapture(status.max_audio_bytes, async () => {
-    await refresh()
-    notify(t.capture.saved)
-    onSave?.()
+  return (
+    <Dialog title={t.quick.discard} onClose={cancel}>
+      <div className="stack">
+        <p>{t.quick.discardHint}</p>
+        <div className="actions end wrap">
+          <button className="quiet" onClick={cancel}>
+            {t.common.cancel}
+          </button>
+          <button className="secondary danger" disabled={draft.pending || draft.saving} onClick={leave}>
+            {t.quick.leave}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+function LeaveGuard({ draft }: { draft: Draft }) {
+  const blocker = useBlocker(draft.unsafe)
+  useEffect(() => {
+    if (!draft.unsafe && blocker.state === 'blocked') blocker.proceed()
+  }, [blocker, draft.unsafe])
+  return blocker.state === 'blocked' && draft.unsafe && !draft.saving ? (
+    <DiscardDialog draft={draft} cancel={blocker.reset} leave={blocker.proceed} />
+  ) : null
+}
+
+export function CaptureBox({ close }: { close?: () => void }) {
+  const { status, notify, refresh } = useWorkspace()
+  const device = useDevice()
+  const [leaving, setLeaving] = useState(false)
+  const { t } = useLocale()
+  const draft = useCapture(status.max_audio_bytes, async (queued) => {
+    if (!queued) {
+      await refresh()
+      notify(t.capture.saved)
+    } else if (device?.offline) notify(t.device.queued)
+    close?.()
   })
-  return <CaptureEditor draft={draft} />
+  useEffect(() => {
+    if (leaving && !draft.unsafe) close?.()
+  }, [leaving, draft.unsafe, close])
+  const editor = (
+    <>
+      <CaptureEditor draft={draft} />
+      {device && <DevicePanel draft={draft} device={device} />}
+    </>
+  )
+  if (close) {
+    return (
+      <Dialog title={t.capture.quick} onClose={() => device && draft.unsafe ? setLeaving(true) : close()}>
+        {editor}
+        {leaving && !draft.saving && draft.unsafe && (
+          <DiscardDialog draft={draft} leave={close} cancel={() => setLeaving(false)} />
+        )}
+      </Dialog>
+    )
+  }
+  return (
+    <>
+      {editor}
+      {device && <LeaveGuard draft={draft} />}
+    </>
+  )
 }
 
 export function QuickCapture({
@@ -385,31 +547,26 @@ export function QuickCapture({
   offline: boolean
 }) {
   const { t } = useLocale()
+  const device = useDevice()
   const { notify, notice } = useNotice()
   const client = useQueryClient()
-  const draft = useCapture(maxBytes, () => {
+  const draft = useCapture(maxBytes, (queued) => {
+    if (queued) {
+      if (device?.offline) notify(t.device.queued)
+      return
+    }
     client.removeQueries({ queryKey: ['workspace', userId], type: 'inactive' })
     notify(t.capture.saved)
   })
-  const { file, recording, waiting, text, pending, error } = draft
-  const dirty = Boolean(file || recording || text)
-  const blocker = useBlocker(dirty)
-  const showMic = !writing && !recording && !file
-  const title = writing ? t.capture.write : t.quick.title
-  const prompt = writing ? t.capture.write : t.capture.placeholder
+  const { file, recording, waiting, error } = draft
+  const editingText = writing || draft.resumedText
+  const showMic = !editingText && !recording && !file
+  const title = editingText ? t.capture.write : t.quick.title
+  const prompt = editingText ? t.capture.write : t.capture.placeholder
 
   useEffect(() => {
     document.title = `${title} · Cavilia`
   }, [title])
-  useEffect(() => {
-    if (!dirty || pending) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, pending])
-  useEffect(() => {
-    if (!dirty && blocker.state === 'blocked') blocker.proceed()
-  }, [blocker, dirty])
 
   return (
     <main className="quick-capture">
@@ -419,7 +576,7 @@ export function QuickCapture({
       </header>
       <section>
         <h1>{recording ? t.quick.recording : file ? t.quick.review : prompt}</h1>
-        <Alert error={offline && !error ? 'offline' : null} />
+        <Alert error={offline && !error && !device ? 'offline' : null} />
         {showMic ? (
           <>
             <button className="quick-mic" onClick={draft.record} disabled={waiting}>
@@ -443,6 +600,7 @@ export function QuickCapture({
         ) : (
           <CaptureEditor draft={draft} quick />
         )}
+        {device && <DevicePanel draft={draft} device={device} />}
         {writing && (
           <Link className="quiet" to="/capture" replace>
             <ArrowLeft size={16} /> {t.quick.title}
@@ -451,26 +609,16 @@ export function QuickCapture({
         {import.meta.env.MODE === 'demo' && <small className="demo-info">{t.capture.demoHint}</small>}
       </section>
       <footer>
-        <Link to="/">
-          <Inbox size={18} /> {t.quick.inbox} <ArrowRight size={16} />
-        </Link>
+        {device?.offline ? (
+          <button className="quiet" onClick={device.retry}><RotateCw /> {t.common.retry}</button>
+        ) : (
+          <Link to="/">
+            <Inbox size={18} /> {t.quick.inbox} <ArrowRight size={16} />
+          </Link>
+        )}
       </footer>
       {notice}
-      {blocker.state === 'blocked' && dirty && (
-        <Dialog title={t.quick.discard} onClose={blocker.reset}>
-          <div className="stack">
-            <p>{t.quick.discardHint}</p>
-            <div className="actions end wrap">
-              <button className="quiet" onClick={blocker.reset}>
-                {t.common.cancel}
-              </button>
-              <button className="secondary danger" disabled={pending} onClick={blocker.proceed}>
-                {t.quick.leave}
-              </button>
-            </div>
-          </div>
-        </Dialog>
-      )}
+      <LeaveGuard draft={draft} />
     </main>
   )
 }
